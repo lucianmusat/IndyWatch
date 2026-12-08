@@ -39,6 +39,10 @@ class InferenceConfig(StrictConfig):
 
 class RecordingConfig(StrictConfig):
     pre_roll_seconds: int = Field(default=5, ge=0, le=30)
+    # Accepted for settings-file compatibility: deployed settings.yaml files
+    # (and PLAN.md) carry this key even though no service reads it yet. The
+    # schema is strict, so dropping it bricks every container that mounts them.
+    post_roll_seconds: int = Field(default=5, ge=0, le=60)
     disappearance_seconds: int = Field(default=5, ge=1, le=30)
     max_clip_seconds: int = Field(default=120, ge=10, le=600)
     retention_days: int = Field(default=30, ge=1, le=3650)

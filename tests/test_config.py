@@ -33,6 +33,14 @@ def test_capture_segment_constant_is_shared() -> None:
     assert CAPTURE_SEGMENT_SECONDS == 0.2
 
 
+def test_post_roll_seconds_key_remains_accepted() -> None:
+    # Deployed settings files (and PLAN.md) still carry this key. The schema
+    # is strict, so removing it once made monitor/inference/worker crash-loop
+    # against the Pi's existing settings.yaml; keep accepting it.
+    settings = AppConfig.model_validate({"recording": {"post_roll_seconds": 5}})
+    assert settings.recording.post_roll_seconds == 5
+
+
 def test_storage_floor_must_be_less_than_quota() -> None:
     with pytest.raises(ValidationError):
         AppConfig.model_validate({"recording": {"max_storage_gb": 5, "min_free_gb": 5}})
