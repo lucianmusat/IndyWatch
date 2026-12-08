@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}IndyWatch · Events{% endblock %}
+{% block content %}
+<section class="hero">
+  <div><p class="eyebrow">LOCAL HALLWAY MONITOR</p><h1>Visits</h1><p class="muted">A visit is a detected cat event. Suspicious activity is a rule-based prompt for review, not proof of urination.</p></div>
+  <a class="button primary" href="/camera">Open live camera</a>
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>Recent events</h2><span class="muted">{{ events|length }} shown · {{ total_events }} total</span></div>
+  <div class="event-controls">
+    <form method="get" class="event-filters"><label>False positives <select name="false_positives" onchange="this.form.requestSubmit()">{% for value, title in [('all', 'Show all events'), ('hide', 'Hide false positives'), ('only', 'Only false positives')] %}<option value="{{ value }}"{% if false_positives == value %} selected{% endif %}>{{ title }}</option>{% endfor %}</select></label></form>
+    <button class="button" id="delete-selected" type="button" disabled>Delete</button>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th><input id="select-all-events" type="checkbox" aria-label="Select all events on this page"></th><th>Started</th><th>Duration</th><th>Classification</th><th>Review</th><th>Preview</th></tr></thead>
+    <tbody>
+    {% for event in events %}
+      <tr data-event="{{ event.id }}">
+        <td><input class="event-select" type="checkbox" value="{{ event.id }}" aria-label="Select event from {{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}"{% if event.status == 'active' %} disabled title="Active events cannot be deleted"{% endif %}></td>
+        <td>{{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}</td>
+        <td>{% if event.ended_at %}{{ ((event.ended_at-event.started_at).total_seconds())|round(1) }} s{% else %}active{% endif %}</td>
+        <td><span class="pill {{ event.rule_label }}">{{ (event.reviewed_label or event.rule_label)|replace('_', ' ') }}</span></td>
+        <td><button class="text-button review-toggle" data-id="{{ event.id }}">{{ 'Edit' if event.review_status == 'reviewed' else 'Review' }}</button></td>
+        <td>{% set thumbnail = event.media | selectattr('kind', 'equalto', 'thumbnail') | first %}
+          {% if thumbnail %}<a href="/events/{{ event.id }}"><img class="event-thumbnail" width="120" height="120" style="width:120px;height:120px;max-width:200px;object-fit:cover" loading="lazy" src="/api/v1/events/{{ event.id }}/media/{{ thumbnail.id }}" alt="Visit preview"></a>{% else %}<span class="muted">No preview</span>{% endif %}</td>
+      </tr>
+      <tr class="review-row hidden" id="review-{{ event.id }}"><td colspan="6">
+        <form class="review-form" data-id="{{ event.id }}">
+          <label>Correct label <select name="label">{% for value, title in [('walking', 'Walking'), ('stationary', 'Stationary'), ('investigating', 'Investigating'), ('suspicious', 'Suspicious'), ('sitting', 'Sitting'), ('lying', 'Lying'), ('sniffing', 'Sniffing'), ('crouching', 'Crouching'), ('possible_urination', 'Possible urination'), ('unknown', 'Unknown'), ('false_positive_person', 'False positive — person'), ('false_positive_robot_vacuum', 'False positive — robot vacuum'), ('false_positive_other', 'False positive — other')] %}<option value="{{ value }}"{% if value == (event.reviewed_label or event.rule_label) %} selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
+          <label>Note <input name="note" maxlength="2000" value="{{ event.review_note or '' }}"></label><button class="button" type="submit">Save review</button>
+        </form>
+      </td></tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">No visits yet. The live camera can be used to check framing and camera health.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if total_pages > 1 %}
+  <nav class="pagination" aria-label="Event pages">
+    {% if page > 1 %}<a class="button" href="/?page={{ page - 1 }}&amp;false_positives={{ false_positives }}">Previous</a>{% else %}<span class="button disabled" aria-disabled="true">Previous</span>{% endif %}
+    <span>Page {{ page }} of {{ total_pages }}</span>
+    {% if page < total_pages %}<a class="button" href="/?page={{ page + 1 }}&amp;false_positives={{ false_positives }}">Next</a>{% else %}<span class="button disabled" aria-disabled="true">Next</span>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "indywatch"
+version = "0.1.0"
+description = "Local-first hallway cat activity monitor"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "fastapi==0.115.12",
+  "uvicorn[standard]==0.34.2",
+  "pydantic==2.11.4",
+  "pydantic-settings==2.9.1",
+  "PyYAML==6.0.2",
+  "SQLAlchemy==2.0.41",
+  "alembic==1.16.1",
+  "jinja2==3.1.6",
+  "python-multipart==0.0.20",
+  "itsdangerous==2.2.0",
+  "httpx==0.28.1",
+  "Pillow==11.2.1",
+]
+
+[project.optional-dependencies]
+inference = ["ncnn==1.0.20261020", "numpy==2.5.5"]
+dev = ["pytest==8.3.5", "pytest-asyncio==0.26.0", "ruff==0.11.10"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["shared/indywatch", "services"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

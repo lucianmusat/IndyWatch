@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}IndyWatch · Doormat zone{% endblock %}
+{% block content %}
+<section class="hero"><div><p class="eyebrow">CALIBRATION</p><h1>Doormat zone</h1><p class="muted">Click the live image to place polygon points. The zone uses normalized image coordinates and the cat box's lower center as a ground-contact estimate.</p></div></section>
+<section class="camera-frame zone-frame" id="zone-frame"><img id="zone-feed" src="/camera/live?overlay=false" alt="Live hallway camera"><svg id="zone-svg" viewBox="0 0 1 1" preserveAspectRatio="none"></svg></section>
+<section class="panel zone-tools"><label>Zone name <input id="zone-name" value="Doormat"></label><button class="button" id="undo-point">Undo point</button><button class="button" id="clear-points">Clear</button><button class="button primary" id="save-zone">Save zone</button><span id="zone-status" class="muted"></span></section>
+<section class="panel zone-list"><h2>Saved zones</h2><ul id="saved-zones"></ul></section>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}IndyWatch · Event {{ event.id }}{% endblock %}
+{% block content %}
+<section class="hero"><div><p class="eyebrow">VISIT DETAIL</p><h1>{{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}</h1><p class="muted">Rule label: {{ event.rule_label }}{% if event.reviewed_label %} · Reviewed as {{ event.reviewed_label }}{% endif %}</p></div><a class="button" href="/">Back to events</a></section>
+<section class="panel event-detail">
+  <div class="panel-head"><h2>Evidence</h2><span class="muted">{{ event.status }} · {{ (event.max_confidence*100)|round }}% max detector score</span></div>
+  {% set thumbnail = event.media | selectattr('kind', 'equalto', 'thumbnail') | first %}
+  {% set clips = event.media | selectattr('kind', 'equalto', 'clip') | list %}
+  {% for media in clips %}
+    <video controls playsinline preload="metadata" src="/api/v1/events/{{ event.id }}/media/{{ media.id }}"></video>
+  {% endfor %}
+  {% if not clips %}<p class="evidence-message muted">Video is being prepared. Refresh this page shortly.</p>{% endif %}
+</section>
+<section class="panel detail-meta"><div><strong>Zone dwell</strong><span>{{ (event.zone_dwell_ms/1000)|round(1) }} s</span></div><div><strong>Review status</strong><span>{{ event.review_status }}</span></div><div><strong>Detector</strong><span>{{ event.detector_version }}</span></div></section>
+<section class="panel review-card"><h2>Manual classification</h2><form id="detail-review" data-id="{{ event.id }}"><label>Label <select name="label">{% for value, title in [('walking', 'Walking'), ('stationary', 'Stationary'), ('investigating', 'Investigating'), ('suspicious', 'Suspicious'), ('sitting', 'Sitting'), ('lying', 'Lying'), ('sniffing', 'Sniffing'), ('crouching', 'Crouching'), ('possible_urination', 'Possible urination'), ('unknown', 'Unknown'), ('false_positive_person', 'False positive — person'), ('false_positive_robot_vacuum', 'False positive — robot vacuum'), ('false_positive_other', 'False positive — other')] %}<option value="{{ value }}"{% if value == (event.reviewed_label or event.rule_label) %} selected{% endif %}>{{ title }}</option>{% endfor %}</select></label><label>Note <input name="note" maxlength="2000" value="{{ event.review_note or '' }}"></label><button class="button primary">Save review</button></form></section>
+{% endblock %}

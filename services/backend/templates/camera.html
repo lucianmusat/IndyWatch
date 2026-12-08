@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}IndyWatch · Live camera{% endblock %}
+{% block content %}
+<section class="hero compact"><div><p class="eyebrow">CAMERA</p><h1>Hallway live view</h1><p id="camera-message" class="muted">Connecting to camera…</p></div>
+  <div class="actions"><button class="button" id="fullscreen">Full screen</button><button class="button" id="toggle-overlay" aria-pressed="false">Show detections</button>
+    <form method="post" action="/camera/snapshot"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="button primary" type="submit">Save snapshot</button></form></div>
+</section>
+<section class="camera-frame" id="camera-frame">
+  <img id="live-feed" src="/camera/live?overlay=false" alt="Live hallway camera">
+  <svg id="overlay-layer" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div id="offline-overlay" class="offline hidden">Camera offline or stale</div>
+</section>
+<p class="fineprint">Preview is a clean MJPEG feed. Detection overlays are drawn from the latest timestamped metadata and may lag the image.</p>
+{% endblock %}

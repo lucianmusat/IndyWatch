@@ -1,0 +1,99 @@
+services:
+  inference:
+    build: .
+    command: ["uvicorn", "services.inference.app:app", "--host", "0.0.0.0", "--port", "8082", "--workers", "1"]
+    env_file: .env
+    environment:
+      MODEL_DIR: /models/active
+      INDYWATCH_CONFIG: /data/config/settings.yaml
+    volumes:
+      - ./models:/models:ro
+      - ./data/config:/data/config:ro
+    networks: [indywatch]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=128m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/ready', timeout=2)"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+
+  monitor:
+    build: .
+    command: ["uvicorn", "services.monitor.main:app", "--host", "0.0.0.0", "--port", "8081", "--workers", "1"]
+    env_file: .env
+    environment:
+      INDYWATCH_DATA: /data
+      INDYWATCH_CONFIG: /data/config/settings.yaml
+      INFERENCE_URL: http://inference:8082
+      BACKEND_URL: http://backend:8080
+    volumes:
+      - ./data:/data
+    devices:
+      - ${CAMERA_DEVICE:-/dev/video0}:/dev/video0
+    group_add:
+      - "${VIDEO_GID:-44}"
+    depends_on:
+      inference:
+        condition: service_started
+    networks: [indywatch]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=128m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2)"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+
+  backend:
+    build: .
+    command: ["sh", "-c", "alembic upgrade head && uvicorn services.backend.main:app --host 0.0.0.0 --port 8080 --workers 1"]
+    env_file: .env
+    environment:
+      INDYWATCH_DATA: /data
+      DATABASE_URL: sqlite:////data/indywatch.db
+      MONITOR_URL: http://monitor:8081
+    volumes:
+      - ./data:/data
+    ports:
+      - "${DASHBOARD_BIND:-127.0.0.1}:8080:8080"
+    networks: [indywatch]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=128m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+
+  worker:
+    build: .
+    command: ["python", "-m", "services.worker.main"]
+    env_file: .env
+    environment:
+      INDYWATCH_DATA: /data
+      INDYWATCH_CONFIG: /data/config/settings.yaml
+      BACKEND_URL: http://backend:8080
+    volumes:
+      - ./data:/data
+    depends_on:
+      - backend
+    networks: [indywatch]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=256m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+networks:
+  indywatch:
+    driver: bridge

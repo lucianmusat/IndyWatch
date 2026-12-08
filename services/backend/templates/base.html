@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}IndyWatch{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css?v=20261208-bulk-delete-button">
+  <script defer src="/static/app.js?v=20261208-bulk-delete-button"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">IndyWatch</a>
+    <nav><a href="/">Events</a><a href="/camera">Live camera</a><a href="/zones">Doormat zone</a></nav>
+    <span id="system-status" class="status-chip">checking camera…</span>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <script>window.INDYWATCH_CSRF = {{ csrf|default('')|tojson }};</script>
+</body>
+</html>

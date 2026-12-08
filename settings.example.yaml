@@ -1,0 +1,37 @@
+camera:
+  # Inside the container; docker-compose maps the stable host device here.
+  device: /dev/video0
+  width: 1920
+  height: 1080
+  fps: 15
+  pixel_format: MJPG
+inference:
+  backend: ncnn
+  input_size: 416
+  idle_fps: 1
+  active_fps: 3
+  threads: 2
+  confidence: 0.40
+  timeout_seconds: 2
+recording:
+  pre_roll_seconds: 5
+  disappearance_seconds: 5
+  max_clip_seconds: 120
+  retention_days: 30
+  max_storage_gb: 45
+  min_free_gb: 5
+behaviour:
+  suspicious_dwell_seconds: 5
+  provider: disabled
+  evidence_frames: 8
+notifications:
+  suspicious: true
+  all_visits: false
+  daily_summary: false
+  camera_offline: true
+  offline_grace_seconds: 60
+  max_attempts: 5
+ui:
+  timezone: Europe/Amsterdam
+  preview_fps: 5
+  max_viewers: 2
