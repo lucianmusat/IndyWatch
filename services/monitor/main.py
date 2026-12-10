@@ -85,24 +85,73 @@ class Monitor:
         camera = self.config.camera
         v4l2_format = {"MJPG": "mjpeg", "YUYV": "yuyv422"}[camera.pixel_format]
         args = [
-            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning", "-y",
-            "-f", "v4l2", "-input_format", v4l2_format,
-            "-video_size", f"{camera.width}x{camera.height}", "-framerate", str(camera.fps),
-            "-i", camera.device,
-            "-map", "0:v:0", "-an", "-c:v", "copy", "-f", "segment",
-            "-segment_time", str(CAPTURE_SEGMENT_SECONDS), "-segment_format", "matroska", "-reset_timestamps", "0",
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "warning",
+            "-y",
+            "-f",
+            "v4l2",
+            "-input_format",
+            v4l2_format,
+            "-video_size",
+            f"{camera.width}x{camera.height}",
+            "-framerate",
+            str(camera.fps),
+            "-i",
+            camera.device,
+            "-map",
+            "0:v:0",
+            "-an",
+            "-c:v",
+            "copy",
+            "-f",
+            "segment",
+            "-segment_time",
+            str(CAPTURE_SEGMENT_SECONDS),
+            "-segment_format",
+            "matroska",
+            "-reset_timestamps",
+            "0",
             str(self.capture_dir / "%08d.mkv"),
         ]
         if camera.pixel_format == "MJPG":
             # UVC already supplies JPEG packets; copy each packet to the preview
             # pipe without launching a decoder or re-encoding each frame.
-            args.extend(["-map", "0:v:0", "-an", "-c:v", "copy", "-flush_packets", "1", "-f", "image2pipe", "pipe:1"])
+            args.extend(
+                [
+                    "-map",
+                    "0:v:0",
+                    "-an",
+                    "-c:v",
+                    "copy",
+                    "-flush_packets",
+                    "1",
+                    "-f",
+                    "image2pipe",
+                    "pipe:1",
+                ]
+            )
         else:
-            args.extend([
-                "-map", "0:v:0", "-an", "-vf",
-                f"fps={self.config.ui.preview_fps},scale=640:-2", "-c:v", "mjpeg", "-q:v", "5",
-                "-flush_packets", "1", "-f", "image2pipe", "pipe:1",
-            ])
+            args.extend(
+                [
+                    "-map",
+                    "0:v:0",
+                    "-an",
+                    "-vf",
+                    f"fps={self.config.ui.preview_fps},scale=640:-2",
+                    "-c:v",
+                    "mjpeg",
+                    "-q:v",
+                    "5",
+                    "-flush_packets",
+                    "1",
+                    "-f",
+                    "image2pipe",
+                    "pipe:1",
+                ]
+            )
         return args
 
     async def start(self) -> None:
@@ -155,7 +204,9 @@ class Monitor:
                 start_new_session=True,
             )
             self.preview_thread = threading.Thread(
-                target=self._read_preview_stream, args=(self.process,), daemon=True,
+                target=self._read_preview_stream,
+                args=(self.process,),
+                daemon=True,
                 name="camera-preview-reader",
             )
             self.preview_thread.start()
@@ -173,7 +224,9 @@ class Monitor:
         entries = sorted((int(path.stem), path) for path in self.capture_dir.glob("[0-9]*.mkv"))
         if len(entries) < 2:
             self.connected = bool(
-                self.process and self.process.poll() is None and self.latest_at
+                self.process
+                and self.process.poll() is None
+                and self.latest_at
                 and (datetime.now(timezone.utc) - self.latest_at).total_seconds() <= 5
             )
             await self._process_latest_preview()
@@ -185,7 +238,9 @@ class Monitor:
         if not unseen:
             self._trim_ring()
             self.connected = bool(
-                self.process and self.process.poll() is None and self.latest_at
+                self.process
+                and self.process.poll() is None
+                and self.latest_at
                 and (datetime.now(timezone.utc) - self.latest_at).total_seconds() <= 5
             )
             await self._process_latest_preview()
@@ -253,14 +308,32 @@ class Monitor:
     def _extract_frame(path: Path) -> bytes | None:
         try:
             result = subprocess.run(
-                ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path),
-                 "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"],
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(path),
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "image2pipe",
+                    "-vcodec",
+                    "mjpeg",
+                    "pipe:1",
+                ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 timeout=3,
                 check=False,
             )
-            return result.stdout if result.returncode == 0 and result.stdout.startswith(b"\xff\xd8") else None
+            return (
+                result.stdout
+                if result.returncode == 0 and result.stdout.startswith(b"\xff\xd8")
+                else None
+            )
         except (OSError, subprocess.TimeoutExpired):
             return None
 
@@ -269,7 +342,11 @@ class Monitor:
         if now >= self.next_zone_poll:
             self.next_zone_poll = now + 5
             await self._refresh_zones()
-        interval = 1 / (self.config.inference.active_fps if self.tracker.current else self.config.inference.idle_fps)
+        interval = 1 / (
+            self.config.inference.active_fps
+            if self.tracker.current
+            else self.config.inference.idle_fps
+        )
         detections: list[Detection] = []
         if now < self.next_inference_at:
             return
@@ -284,7 +361,9 @@ class Monitor:
             detections = payload.detections
             self.last_detections = [item.model_dump(by_alias=True) for item in detections]
             self.last_detection_at = captured_at
-            self.activity = "cat detected" if any(item.class_name == "cat" for item in detections) else "clear"
+            self.activity = (
+                "cat detected" if any(item.class_name == "cat" for item in detections) else "clear"
+            )
         except Exception as exc:
             self.last_error = f"inference unavailable: {type(exc).__name__}"
             self.activity = "detector unavailable"
@@ -305,9 +384,13 @@ class Monitor:
         raw_dir = event_dir / "raw"
         raw_dir.mkdir(parents=True, exist_ok=True)
         self.current_event = {
-            "id": str(event_id), "dir": event_dir, "raw": raw_dir, "started_at": started_at,
+            "id": str(event_id),
+            "dir": event_dir,
+            "raw": raw_dir,
+            "started_at": started_at,
             "media": [],
-            "recording_deadline": time.monotonic() + max(
+            "recording_deadline": time.monotonic()
+            + max(
                 0, self.config.recording.max_clip_seconds - self.config.recording.pre_roll_seconds
             ),
             "recording_limited": False,
@@ -316,11 +399,15 @@ class Monitor:
         thumb_path = event_dir / "thumbnail.jpg"
         if self.latest_jpeg:
             thumb_path.write_bytes(self.latest_jpeg)
-            self.current_event["media"].append({
-                "id": str(uuid4()), "kind": "thumbnail", "relative_path": str(thumb_path.relative_to(DATA_DIR)),
-                "captured_at": self.latest_at.isoformat() if self.latest_at else started_at,
-                "bytes": thumb_path.stat().st_size,
-            })
+            self.current_event["media"].append(
+                {
+                    "id": str(uuid4()),
+                    "kind": "thumbnail",
+                    "relative_path": str(thumb_path.relative_to(DATA_DIR)),
+                    "captured_at": self.latest_at.isoformat() if self.latest_at else started_at,
+                    "bytes": thumb_path.stat().st_size,
+                }
+            )
         self._write_active_manifest()
         pre_roll_cutoff = time.monotonic() - self.config.recording.pre_roll_seconds
         for index, path, created, captured_at in list(self.ring):
@@ -331,7 +418,9 @@ class Monitor:
         if self.current_event:
             await self._copy_segment(index, path, self.latest_at)
 
-    async def _copy_segment(self, index: int, source: Path, captured_at: datetime | None = None) -> None:
+    async def _copy_segment(
+        self, index: int, source: Path, captured_at: datetime | None = None
+    ) -> None:
         if index in self.current_segment_ids or not self.current_event:
             return
         if time.monotonic() >= self.current_event["recording_deadline"]:
@@ -347,10 +436,15 @@ class Monitor:
             logger.error("event spool copy failed: %s", exc)
             return
         self.current_segment_ids.add(index)
-        self.current_event["media"].append({
-            "id": str(uuid4()), "kind": "raw_segment", "relative_path": str(dest.relative_to(DATA_DIR)),
-            "captured_at": (captured_at or datetime.now(timezone.utc)).isoformat(), "bytes": dest.stat().st_size,
-        })
+        self.current_event["media"].append(
+            {
+                "id": str(uuid4()),
+                "kind": "raw_segment",
+                "relative_path": str(dest.relative_to(DATA_DIR)),
+                "captured_at": (captured_at or datetime.now(timezone.utc)).isoformat(),
+                "bytes": dest.stat().st_size,
+            }
+        )
         self._write_active_manifest()
 
     def _event_manifest(
@@ -376,7 +470,8 @@ class Monitor:
             "detector_version": "configured-ncnn",
             "interruption_reason": (
                 f"evidence recording capped at {self.config.recording.max_clip_seconds} seconds"
-                if self.current_event.get("recording_limited") else None
+                if self.current_event.get("recording_limited")
+                else None
             ),
             "media": self.current_event["media"],
         }
@@ -474,18 +569,30 @@ class Monitor:
                 logger.exception("could not recover active event %s", active_path)
 
     def status(self) -> dict[str, object]:
-        stale = self.latest_at is None or (datetime.now(timezone.utc) - self.latest_at).total_seconds() > 5
+        stale = (
+            self.latest_at is None
+            or (datetime.now(timezone.utc) - self.latest_at).total_seconds() > 5
+        )
         return {
             "connected": self.connected,
             "stale": stale,
-            "frame_age_seconds": (datetime.now(timezone.utc) - self.latest_at).total_seconds() if self.latest_at else None,
+            "frame_age_seconds": (datetime.now(timezone.utc) - self.latest_at).total_seconds()
+            if self.latest_at
+            else None,
             "activity": self.activity,
             "viewers": self.viewers,
             "dropped_segments": self.dropped_segments,
             "last_error": self.last_error,
             "temperature_c": self.temperature(),
-            "detections": self.last_detections if self.last_detection_at and (datetime.now(timezone.utc) - self.last_detection_at).total_seconds() < 2 else [],
-            "detection_age_seconds": (datetime.now(timezone.utc) - self.last_detection_at).total_seconds() if self.last_detection_at else None,
+            "detections": self.last_detections
+            if self.last_detection_at
+            and (datetime.now(timezone.utc) - self.last_detection_at).total_seconds() < 2
+            else [],
+            "detection_age_seconds": (
+                datetime.now(timezone.utc) - self.last_detection_at
+            ).total_seconds()
+            if self.last_detection_at
+            else None,
             "zones": self.zones,
         }
 
@@ -532,14 +639,22 @@ async def live(request: Request):
             while not await request.is_disconnected():
                 frame = monitor.latest_jpeg
                 if frame and frame is not last_frame:
-                    yield b"--frame\r\nContent-Type: image/jpeg\r\nCache-Control: no-store\r\n\r\n" + frame + b"\r\n"
+                    yield (
+                        b"--frame\r\nContent-Type: image/jpeg\r\nCache-Control: no-store\r\n\r\n"
+                        + frame
+                        + b"\r\n"
+                    )
                     last_frame = frame
                 await asyncio.sleep(interval)
         finally:
             async with viewer_lock:
                 monitor.viewers = max(0, monitor.viewers - 1)
 
-    return StreamingResponse(frames(), media_type="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-store"})
+    return StreamingResponse(
+        frames(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.post("/snapshot")
@@ -552,7 +667,11 @@ async def snapshot(x_internal_token: str | None = Header(default=None, alias="X-
         raise HTTPException(401, "internal auth failed")
     if not monitor.latest_jpeg or monitor.status()["stale"]:
         raise HTTPException(503, "no fresh camera frame")
-    path = DATA_DIR / "snapshots" / f"manual-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}.jpg"
+    path = (
+        DATA_DIR
+        / "snapshots"
+        / f"manual-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}.jpg"
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(monitor.latest_jpeg)
     return {"path": str(path.relative_to(DATA_DIR)), "captured_at": monitor.latest_at.isoformat()}

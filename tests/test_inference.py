@@ -67,5 +67,7 @@ def test_legacy_env_override_is_honored_with_warning(monkeypatch, caplog) -> Non
 def test_invalid_legacy_env_falls_back_to_config(monkeypatch, caplog) -> None:
     monkeypatch.setenv("DETECTION_THRESHOLD", "banana")
     with caplog.at_level(logging.WARNING, logger="indywatch.inference"):
-        assert inference._config_or_legacy_env("DETECTION_THRESHOLD", "confidence", 0.4, float) == 0.4
+        assert (
+            inference._config_or_legacy_env("DETECTION_THRESHOLD", "confidence", 0.4, float) == 0.4
+        )
     assert "ignoring invalid" in caplog.text

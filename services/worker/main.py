@@ -44,19 +44,31 @@ def _setting_from_env_or_config(env_name: str, yaml_key: str, config_value: int)
     logger.warning(
         "%s environment variable is deprecated; configure recording.%s in the settings file instead "
         "(honoring %s for now)",
-        env_name, yaml_key, raw,
+        env_name,
+        yaml_key,
+        raw,
     )
     try:
         return int(raw)
     except ValueError:
-        logger.warning("ignoring invalid %s=%r; using the settings file value %s", env_name, raw, config_value)
+        logger.warning(
+            "ignoring invalid %s=%r; using the settings file value %s", env_name, raw, config_value
+        )
         return config_value
 
 
-RETENTION_DAYS = _setting_from_env_or_config("RETENTION_DAYS", "retention_days", APP_CONFIG.recording.retention_days)
-MAX_STORAGE_GB = _setting_from_env_or_config("MAX_STORAGE_GB", "max_storage_gb", APP_CONFIG.recording.max_storage_gb)
-MIN_FREE_GB = _setting_from_env_or_config("MIN_FREE_GB", "min_free_gb", APP_CONFIG.recording.min_free_gb)
-MAX_CLIP_SECONDS = _setting_from_env_or_config("MAX_CLIP_SECONDS", "max_clip_seconds", APP_CONFIG.recording.max_clip_seconds)
+RETENTION_DAYS = _setting_from_env_or_config(
+    "RETENTION_DAYS", "retention_days", APP_CONFIG.recording.retention_days
+)
+MAX_STORAGE_GB = _setting_from_env_or_config(
+    "MAX_STORAGE_GB", "max_storage_gb", APP_CONFIG.recording.max_storage_gb
+)
+MIN_FREE_GB = _setting_from_env_or_config(
+    "MIN_FREE_GB", "min_free_gb", APP_CONFIG.recording.min_free_gb
+)
+MAX_CLIP_SECONDS = _setting_from_env_or_config(
+    "MAX_CLIP_SECONDS", "max_clip_seconds", APP_CONFIG.recording.max_clip_seconds
+)
 RETENTION_CHECK_INTERVAL = 600
 FULL_RESYNC_SECONDS = 900
 last_retention_check = 0.0
@@ -89,7 +101,11 @@ def convert_event(manifest_path: Path, manifest: dict[str, Any]) -> bool:
     clips: list[dict[str, Any]] = []
     temporary: Path | None = None
     try:
-        already = {item.get("relative_path") for item in manifest.get("media", []) if item.get("kind") == "clip"}
+        already = {
+            item.get("relative_path")
+            for item in manifest.get("media", [])
+            if item.get("kind") == "clip"
+        }
         for clip_number, start in enumerate(range(0, len(raw_files), group_size), start=1):
             group = raw_files[start : start + group_size]
             output = manifest_path.parent / f"clip-{clip_number:03d}.mp4"
@@ -97,22 +113,70 @@ def convert_event(manifest_path: Path, manifest: dict[str, Any]) -> bool:
             if relative in already and output.is_file():
                 continue
             list_path = manifest_path.parent / f"concat-{clip_number:03d}.txt"
-            list_path.write_text("".join(f"file '{path.as_posix()}'\n" for path in group), encoding="utf-8")
+            list_path.write_text(
+                "".join(f"file '{path.as_posix()}'\n" for path in group), encoding="utf-8"
+            )
             temporary = output.with_suffix(".mp4.tmp")
             command = [
-                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
-                "-i", str(list_path), "-vf", "setpts=N/(15*TB),fps=15,format=yuv420p", "-an",
-                "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast",
-                "-tune", "zerolatency", "-b:v", "2M", "-movflags", "+faststart", "-f", "mp4", str(temporary),
+                "ffmpeg",
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(list_path),
+                "-vf",
+                "setpts=N/(15*TB),fps=15,format=yuv420p",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "2",
+                "-preset",
+                "ultrafast",
+                "-tune",
+                "zerolatency",
+                "-b:v",
+                "2M",
+                "-movflags",
+                "+faststart",
+                "-f",
+                "mp4",
+                str(temporary),
             ]
-            process = subprocess.run(command, check=False, capture_output=True, timeout=600, preexec_fn=lambda: os.nice(10))
+            process = subprocess.run(
+                command,
+                check=False,
+                capture_output=True,
+                timeout=600,
+                preexec_fn=lambda: os.nice(10),
+            )
             if process.returncode != 0:
-                logger.error("event conversion failed: %s", process.stderr.decode(errors="replace")[-1000:])
+                logger.error(
+                    "event conversion failed: %s", process.stderr.decode(errors="replace")[-1000:]
+                )
                 temporary.unlink(missing_ok=True)
                 return False
             probe = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(temporary)],
-                capture_output=True, text=True, timeout=15, check=False,
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=duration",
+                    "-of",
+                    "default=nw=1:nk=1",
+                    str(temporary),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
             )
             duration = float(probe.stdout.strip() or 0) if probe.returncode == 0 else 0
             if duration <= 0 or duration > MAX_CLIP_SECONDS + 1:
@@ -121,12 +185,20 @@ def convert_event(manifest_path: Path, manifest: dict[str, Any]) -> bool:
                 return False
             temporary.replace(output)
             list_path.unlink(missing_ok=True)
-            clips.append({
-                "id": str(uuid5(UUID(manifest["id"]), f"clip-{clip_number}")), "kind": "clip", "relative_path": relative,
-                "captured_at": manifest.get("started_at"), "duration_ms": int(duration * 1000), "bytes": output.stat().st_size,
-            })
+            clips.append(
+                {
+                    "id": str(uuid5(UUID(manifest["id"]), f"clip-{clip_number}")),
+                    "kind": "clip",
+                    "relative_path": relative,
+                    "captured_at": manifest.get("started_at"),
+                    "duration_ms": int(duration * 1000),
+                    "bytes": output.stat().st_size,
+                }
+            )
         manifest["media"].extend(clips)
-        manifest["media"] = [item for item in manifest["media"] if item.get("kind") != "raw_segment"]
+        manifest["media"] = [
+            item for item in manifest["media"] if item.get("kind") != "raw_segment"
+        ]
         atomic_json(manifest_path, manifest)
         for raw_path in raw_files:
             raw_path.unlink(missing_ok=True)
@@ -151,7 +223,9 @@ async def sync_event(manifest: dict[str, Any]) -> bool:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
-                f"{BACKEND_URL}/internal/events", json=manifest, headers={"X-Internal-Token": INTERNAL_TOKEN}
+                f"{BACKEND_URL}/internal/events",
+                json=manifest,
+                headers={"X-Internal-Token": INTERNAL_TOKEN},
             )
             response.raise_for_status()
         return True
@@ -185,11 +259,15 @@ def send_alert(manifest: dict[str, Any], manifest_path: Path) -> bool:
         f"Zone dwell: {manifest.get('zone_dwell_ms', 0) / 1000:.1f} seconds\n"
         f"Review: {DASHBOARD_URL}/api/v1/events/{manifest['id']}\n"
     )
-    snapshot = next((item for item in manifest.get("media", []) if item.get("kind") == "thumbnail"), None)
+    snapshot = next(
+        (item for item in manifest.get("media", []) if item.get("kind") == "thumbnail"), None
+    )
     if snapshot:
         snapshot_path = (DATA_DIR / snapshot["relative_path"]).resolve()
         if snapshot_path.is_file() and snapshot_path.is_relative_to(DATA_DIR):
-            message.add_attachment(snapshot_path.read_bytes(), maintype="image", subtype="jpeg", filename="visit.jpg")
+            message.add_attachment(
+                snapshot_path.read_bytes(), maintype="image", subtype="jpeg", filename="visit.jpg"
+            )
     try:
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as smtp:
             smtp.starttls()
@@ -273,7 +351,9 @@ async def enforce_retention() -> None:
             if not await delete_event_from_backend(manifest.get("id")):
                 continue
             directory = manifest_path.parent
-            removed_bytes = sum(file.stat().st_size for file in directory.rglob("*") if file.is_file())
+            removed_bytes = sum(
+                file.stat().st_size for file in directory.rglob("*") if file.is_file()
+            )
             await asyncio.to_thread(shutil.rmtree, directory)
             event_bytes = max(0, event_bytes - removed_bytes)
             logger.info("retention removed event %s (%d bytes)", manifest.get("id"), removed_bytes)

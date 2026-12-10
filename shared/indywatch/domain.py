@@ -72,7 +72,9 @@ class VisitTracker:
         # long-running monitor cannot grow this without limit.
         self.completed: deque[Visit] = deque(maxlen=64)
 
-    def update(self, detections: Iterable[Detection], *, now: float | None = None, utc: str) -> Visit | None:
+    def update(
+        self, detections: Iterable[Detection], *, now: float | None = None, utc: str
+    ) -> Visit | None:
         timestamp = monotonic() if now is None else now
         cats = [d for d in detections if d.class_name == "cat" and d.confidence >= self.confidence]
         if not cats:
@@ -119,7 +121,11 @@ class VisitTracker:
             self.current.rule_label = Label.WALKING
         self.current.max_confidence = max(self.current.max_confidence, detection.confidence)
         self.current.detections.append(
-            {"at_monotonic": timestamp, "bbox": list(detection.bbox), "confidence": detection.confidence}
+            {
+                "at_monotonic": timestamp,
+                "bbox": list(detection.bbox),
+                "confidence": detection.confidence,
+            }
         )
 
     def _missing(self, timestamp: float, utc: str) -> Visit | None:

@@ -41,7 +41,9 @@ class EventRecord(Base):
     max_confidence: Mapped[float] = mapped_column(Float, default=0.0)
     detector_version: Mapped[str] = mapped_column(String(120), default="unavailable")
     interruption_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    media: Mapped[list[MediaRecord]] = relationship(back_populates="event", cascade="all, delete-orphan")
+    media: Mapped[list[MediaRecord]] = relationship(
+        back_populates="event", cascade="all, delete-orphan"
+    )
 
 
 class MediaRecord(Base):
@@ -65,7 +67,9 @@ class ZoneRecord(Base):
     name: Mapped[str] = mapped_column(String(80))
     polygon_json: Mapped[str] = mapped_column(Text)
     revision: Mapped[int] = mapped_column(Integer, default=1)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class SettingRecord(Base):
@@ -73,7 +77,9 @@ class SettingRecord(Base):
 
     key: Mapped[str] = mapped_column(String(120), primary_key=True)
     value_json: Mapped[str] = mapped_column(Text)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

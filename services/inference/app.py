@@ -34,7 +34,9 @@ class NanoDetNCNN:
 
     model = "nanodet-m"
 
-    def __init__(self, model_dir: Path, input_size: int = 320, threads: int = 2, threshold: float = 0.5):
+    def __init__(
+        self, model_dir: Path, input_size: int = 320, threads: int = 2, threshold: float = 0.5
+    ):
         try:
             import ncnn
         except ImportError as exc:
@@ -64,7 +66,9 @@ class NanoDetNCNN:
         self.output_names = self.metadata.get("output_names", self.net.output_names())
         # PIL pixels are RGB. NanoDet's conventional mean/std values are BGR,
         # so reverse their channel order for the RGB NCNN input.
-        self.mean = np.asarray(self.metadata.get("mean", [123.675, 116.28, 103.53]), dtype=np.float32)
+        self.mean = np.asarray(
+            self.metadata.get("mean", [123.675, 116.28, 103.53]), dtype=np.float32
+        )
         std = np.asarray(self.metadata.get("std", [58.395, 57.12, 57.375]), dtype=np.float32)
         self.norm = 1.0 / std
 
@@ -79,7 +83,9 @@ class NanoDetNCNN:
         offset_y = (self.input_size - resized_h) // 2
         canvas.paste(resized, (offset_x, offset_y))
         pixels = np.asarray(canvas, dtype=np.uint8)
-        mat = self.ncnn.Mat.from_pixels(pixels, self.ncnn.Mat.PixelType.PIXEL_RGB, self.input_size, self.input_size)
+        mat = self.ncnn.Mat.from_pixels(
+            pixels, self.ncnn.Mat.PixelType.PIXEL_RGB, self.input_size, self.input_size
+        )
         mat.substract_mean_normalize(self.mean.tolist(), self.norm.tolist())
         extractor = self.net.create_extractor()
         if extractor.input(self.input_name, mat) != 0:
@@ -160,15 +166,86 @@ def iou(a, b) -> float:
 
 
 COCO_CLASSES = [
-    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
-    "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
-    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
-    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
-    "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
-    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
-    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
-    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
-    "hair drier", "toothbrush",
+    "person",
+    "bicycle",
+    "car",
+    "motorcycle",
+    "airplane",
+    "bus",
+    "train",
+    "truck",
+    "boat",
+    "traffic light",
+    "fire hydrant",
+    "stop sign",
+    "parking meter",
+    "bench",
+    "bird",
+    "cat",
+    "dog",
+    "horse",
+    "sheep",
+    "cow",
+    "elephant",
+    "bear",
+    "zebra",
+    "giraffe",
+    "backpack",
+    "umbrella",
+    "handbag",
+    "tie",
+    "suitcase",
+    "frisbee",
+    "skis",
+    "snowboard",
+    "sports ball",
+    "kite",
+    "baseball bat",
+    "baseball glove",
+    "skateboard",
+    "surfboard",
+    "tennis racket",
+    "bottle",
+    "wine glass",
+    "cup",
+    "fork",
+    "knife",
+    "spoon",
+    "bowl",
+    "banana",
+    "apple",
+    "sandwich",
+    "orange",
+    "broccoli",
+    "carrot",
+    "hot dog",
+    "pizza",
+    "donut",
+    "cake",
+    "chair",
+    "couch",
+    "potted plant",
+    "bed",
+    "dining table",
+    "toilet",
+    "tv",
+    "laptop",
+    "mouse",
+    "remote",
+    "keyboard",
+    "cell phone",
+    "microwave",
+    "oven",
+    "toaster",
+    "sink",
+    "refrigerator",
+    "book",
+    "clock",
+    "vase",
+    "scissors",
+    "teddy bear",
+    "hair drier",
+    "toothbrush",
 ]
 
 
@@ -186,19 +263,27 @@ def _config_or_legacy_env(name: str, yaml_key: str, config_value: _T, cast: type
     logger.warning(
         "%s environment variable is deprecated; configure inference.%s in the settings file instead "
         "(honoring %s for now)",
-        name, yaml_key, raw,
+        name,
+        yaml_key,
+        raw,
     )
     try:
         return cast(raw)
     except ValueError:
-        logger.warning("ignoring invalid %s=%r; using the settings file value %s", name, raw, config_value)
+        logger.warning(
+            "ignoring invalid %s=%r; using the settings file value %s", name, raw, config_value
+        )
         return cast(config_value)
 
 
 APP_CONFIG = AppConfig.load()
-INPUT_SIZE = _config_or_legacy_env("MODEL_INPUT_SIZE", "input_size", APP_CONFIG.inference.input_size, int)
+INPUT_SIZE = _config_or_legacy_env(
+    "MODEL_INPUT_SIZE", "input_size", APP_CONFIG.inference.input_size, int
+)
 THREADS = _config_or_legacy_env("NCNN_THREADS", "threads", APP_CONFIG.inference.threads, int)
-THRESHOLD = _config_or_legacy_env("DETECTION_THRESHOLD", "confidence", APP_CONFIG.inference.confidence, float)
+THRESHOLD = _config_or_legacy_env(
+    "DETECTION_THRESHOLD", "confidence", APP_CONFIG.inference.confidence, float
+)
 detector: Detector | None = None
 load_error: str | None = None
 inference_lock = asyncio.Semaphore(1)
@@ -224,12 +309,18 @@ def ready():
 def models():
     if detector is None:
         return {"ready": False, "error": load_error}
-    return {"ready": True, "models": [{"name": detector.model, "version": detector.version, "input_size": INPUT_SIZE}]}
+    return {
+        "ready": True,
+        "models": [{"name": detector.model, "version": detector.version, "input_size": INPUT_SIZE}],
+    }
 
 
 @app.get("/metrics")
 def metrics():
-    return Response(content="indywatch_detector_ready " + ("1\n" if detector else "0\n"), media_type="text/plain")
+    return Response(
+        content="indywatch_detector_ready " + ("1\n" if detector else "0\n"),
+        media_type="text/plain",
+    )
 
 
 @app.post("/v1/detect", response_model=DetectResponse)

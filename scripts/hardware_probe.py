@@ -30,7 +30,11 @@ def run(*args: str) -> str:
 
 def main() -> None:
     model_path = Path("/proc/device-tree/model")
-    model = model_path.read_bytes().rstrip(b"\0").decode(errors="replace") if model_path.exists() else "unavailable"
+    model = (
+        model_path.read_bytes().rstrip(b"\0").decode(errors="replace")
+        if model_path.exists()
+        else "unavailable"
+    )
     print(f"Board: {model}")
     print(f"Architecture: {platform.machine()}")
     print(f"Platform: {platform.platform()}")

@@ -272,7 +272,11 @@ def test_review_updates_labels(backend) -> None:
     assert post_event(client, event_id).status_code == 200
     response = client.put(
         f"/api/v1/events/{event_id}/review",
-        json={"label": "false_positive_person", "note": "human walked by", "csrf_token": get_csrf(client)},
+        json={
+            "label": "false_positive_person",
+            "note": "human walked by",
+            "csrf_token": get_csrf(client),
+        },
         auth=AUTH,
     )
     assert response.status_code == 200

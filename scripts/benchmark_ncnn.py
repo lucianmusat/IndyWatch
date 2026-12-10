@@ -23,7 +23,9 @@ def percentile(values: list[float], percentile: float) -> float:
     return ordered[index]
 
 
-def benchmark(param: str, weights: str, sizes: list[int], threads: list[int], warmup: int, runs: int) -> None:
+def benchmark(
+    param: str, weights: str, sizes: list[int], threads: list[int], warmup: int, runs: int
+) -> None:
     for size in sizes:
         for thread_count in threads:
             net = ncnn.Net()

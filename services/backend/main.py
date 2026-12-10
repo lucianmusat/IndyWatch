@@ -14,7 +14,13 @@ from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -53,8 +59,12 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="IndyWatch", version="0.1.0", lifespan=lifespan)
 if not SESSION_SECRET:
     raise RuntimeError("SESSION_SECRET is required for dashboard login sessions")
-app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, https_only=os.environ.get("COOKIE_SECURE") == "1")
-app.mount("/static", StaticFiles(directory="services/backend/static", check_dir=False), name="static")
+app.add_middleware(
+    SessionMiddleware, secret_key=SESSION_SECRET, https_only=os.environ.get("COOKIE_SECURE") == "1"
+)
+app.mount(
+    "/static", StaticFiles(directory="services/backend/static", check_dir=False), name="static"
+)
 templates = Jinja2Templates(directory="services/backend/templates")
 
 
@@ -73,22 +83,30 @@ def credentials_valid(username: str, password: str) -> bool:
         return False
     # compare_digest on str rejects non-ASCII input with TypeError; compare
     # UTF-8 bytes so unusual credentials fail closed with 401 instead of 500.
-    return hmac.compare_digest(username.encode("utf-8"), expected_user.encode("utf-8")) and hmac.compare_digest(
-        password.encode("utf-8"), expected_password.encode("utf-8")
-    )
+    return hmac.compare_digest(
+        username.encode("utf-8"), expected_user.encode("utf-8")
+    ) and hmac.compare_digest(password.encode("utf-8"), expected_password.encode("utf-8"))
 
 
 def session_user(request: Request) -> str | None:
     user = request.session.get("user")
     expected_user = os.environ.get("DASHBOARD_USER", "")
-    if user and expected_user and hmac.compare_digest(str(user).encode("utf-8"), expected_user.encode("utf-8")):
+    if (
+        user
+        and expected_user
+        and hmac.compare_digest(str(user).encode("utf-8"), expected_user.encode("utf-8"))
+    ):
         return str(user)
     return None
 
 
 def resolve_user(request: Request, credentials: HTTPBasicCredentials | None) -> str | None:
     user = session_user(request)
-    if user is None and credentials is not None and credentials_valid(credentials.username, credentials.password):
+    if (
+        user is None
+        and credentials is not None
+        and credentials_valid(credentials.username, credentials.password)
+    ):
         user = credentials.username
     return user
 
@@ -136,8 +154,10 @@ def safe_next(target: str | None) -> str:
 
 def require_csrf(request: Request, supplied: str | None) -> None:
     token = request.session.get("csrf")
-    if not token or not supplied or not hmac.compare_digest(
-        str(token).encode("utf-8"), supplied.encode("utf-8")
+    if (
+        not token
+        or not supplied
+        or not hmac.compare_digest(str(token).encode("utf-8"), supplied.encode("utf-8"))
     ):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -169,7 +189,9 @@ def ready(db: Session = Depends(get_db)) -> dict[str, str]:
 def login_page(request: Request, next: str | None = None):
     if session_user(request):
         return RedirectResponse(safe_next(next), status_code=303)
-    return templates.TemplateResponse(request=request, name="login.html", context={"next": safe_next(next)})
+    return templates.TemplateResponse(
+        request=request, name="login.html", context={"next": safe_next(next)}
+    )
 
 
 @app.post("/login")
@@ -212,7 +234,12 @@ FALSE_POSITIVE_LABELS = (
 
 def filter_false_positives(query, mode: str):
     if mode == "hide":
-        return query.where(or_(EventRecord.reviewed_label.is_(None), EventRecord.reviewed_label.not_in(FALSE_POSITIVE_LABELS)))
+        return query.where(
+            or_(
+                EventRecord.reviewed_label.is_(None),
+                EventRecord.reviewed_label.not_in(FALSE_POSITIVE_LABELS),
+            )
+        )
     if mode == "only":
         return query.where(EventRecord.reviewed_label.in_(FALSE_POSITIVE_LABELS))
     return query
@@ -265,11 +292,15 @@ def camera_page(request: Request, _user: str = Depends(page_user)):
 
 @app.get("/zones")
 def zones_page(request: Request, _user: str = Depends(page_user)):
-    return templates.TemplateResponse(request=request, name="zones.html", context={"csrf": issue_csrf(request)})
+    return templates.TemplateResponse(
+        request=request, name="zones.html", context={"csrf": issue_csrf(request)}
+    )
 
 
 @app.get("/events/{event_id}")
-def event_page(event_id: UUID, request: Request, _user: str = Depends(page_user), db: Session = Depends(get_db)):
+def event_page(
+    event_id: UUID, request: Request, _user: str = Depends(page_user), db: Session = Depends(get_db)
+):
     record = db.get(EventRecord, str(event_id))
     if not record:
         raise HTTPException(404, "event not found")
@@ -290,7 +321,9 @@ def list_events(
     db: Session = Depends(get_db),
 ):
     limit = min(max(limit, 1), 100)
-    query = filter_false_positives(select(EventRecord), false_positives).order_by(desc(EventRecord.started_at))
+    query = filter_false_positives(select(EventRecord), false_positives).order_by(
+        desc(EventRecord.started_at)
+    )
     if before:
         try:
             before_dt = datetime.fromisoformat(before)
@@ -298,7 +331,11 @@ def list_events(
             raise HTTPException(422, "before must be an ISO-8601 datetime") from exc
         query = query.where(EventRecord.started_at < before_dt)
     if classification:
-        query = query.where(EventRecord.reviewed_label == classification if classification != "unknown" else EventRecord.rule_label == "unknown")
+        query = query.where(
+            EventRecord.reviewed_label == classification
+            if classification != "unknown"
+            else EventRecord.rule_label == "unknown"
+        )
     if review_status:
         query = query.where(EventRecord.review_status == review_status)
     records = db.scalars(query.options(selectinload(EventRecord.media)).limit(limit)).all()
@@ -319,7 +356,11 @@ def event_json(record: EventRecord) -> dict[str, object]:
         "max_confidence": record.max_confidence,
         "detector_version": record.detector_version,
         "media": [
-            {"id": media.id, "kind": media.kind, "captured_at": media.captured_at.isoformat() if media.captured_at else None}
+            {
+                "id": media.id,
+                "kind": media.kind,
+                "captured_at": media.captured_at.isoformat() if media.captured_at else None,
+            }
             for media in record.media
         ],
     }
@@ -356,7 +397,10 @@ def find_event_directory(record: EventRecord) -> Path | None:
                 manifest_path = current / name
                 if manifest_path.is_file():
                     try:
-                        if json.loads(manifest_path.read_text(encoding="utf-8")).get("id") == event_id:
+                        if (
+                            json.loads(manifest_path.read_text(encoding="utf-8")).get("id")
+                            == event_id
+                        ):
                             return current
                     except (OSError, json.JSONDecodeError):
                         continue
@@ -383,7 +427,9 @@ def bulk_delete_events(
 ):
     require_csrf(request, csrf_header)
     event_ids = list(dict.fromkeys(str(event_id) for event_id in body.event_ids))
-    records = [record for event_id in event_ids if (record := db.get(EventRecord, event_id)) is not None]
+    records = [
+        record for event_id in event_ids if (record := db.get(EventRecord, event_id)) is not None
+    ]
     if any(record.status == "active" for record in records):
         raise HTTPException(409, "active events cannot be deleted")
 
@@ -519,7 +565,12 @@ def upsert_event(body: InternalEvent, db: Session = Depends(get_db)):
     for item in body.media:
         media = known.get(str(item.id))
         if media is None:
-            media = MediaRecord(id=str(item.id), event_id=str(body.id), kind=item.kind, relative_path=item.relative_path)
+            media = MediaRecord(
+                id=str(item.id),
+                event_id=str(body.id),
+                kind=item.kind,
+                relative_path=item.relative_path,
+            )
             db.add(media)
         media.kind = item.kind
         media.relative_path = item.relative_path
@@ -575,7 +626,10 @@ def get_media(event_id: UUID, media_id: UUID, request: Request, db: Session = De
             if size == 0 or start < 0 or start > end or start >= size:
                 raise ValueError
         except ValueError as exc:
-            raise HTTPException(416, "invalid range", headers={"Content-Range": f"bytes */{size}"}) from exc
+            raise HTTPException(
+                416, "invalid range", headers={"Content-Range": f"bytes */{size}"}
+            ) from exc
+
         def chunk():
             with resolved.open("rb") as media_file:
                 media_file.seek(start)
@@ -586,11 +640,15 @@ def get_media(event_id: UUID, media_id: UUID, request: Request, db: Session = De
                         break
                     remaining -= len(data)
                     yield data
+
         return StreamingResponse(
             chunk(),
             status_code=206,
             media_type=media_type,
-            headers={"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{resolved.stat().st_size}"},
+            headers={
+                "Accept-Ranges": "bytes",
+                "Content-Range": f"bytes {start}-{end}/{resolved.stat().st_size}",
+            },
         )
     return FileResponse(resolved, media_type=media_type, headers={"Accept-Ranges": "bytes"})
 
@@ -604,6 +662,7 @@ async def camera_live():
                     return
                 async for part in response.aiter_bytes():
                     yield part
+
     return StreamingResponse(stream(), media_type="multipart/x-mixed-replace; boundary=frame")
 
 
@@ -614,7 +673,9 @@ async def camera_status():
             response = await client.get(f"{MONITOR_URL}/status")
             return JSONResponse(response.json(), status_code=response.status_code)
     except httpx.HTTPError:
-        return JSONResponse({"connected": False, "stale": True, "error": "monitor unavailable"}, status_code=503)
+        return JSONResponse(
+            {"connected": False, "stale": True, "error": "monitor unavailable"}, status_code=503
+        )
 
 
 @app.post("/camera/snapshot")
@@ -626,7 +687,9 @@ async def camera_snapshot(
     require_csrf(request, csrf_token)
     try:
         async with httpx.AsyncClient(timeout=4) as client:
-            response = await client.post(f"{MONITOR_URL}/snapshot", headers={"X-Internal-Token": INTERNAL_TOKEN})
+            response = await client.post(
+                f"{MONITOR_URL}/snapshot", headers={"X-Internal-Token": INTERNAL_TOKEN}
+            )
     except httpx.HTTPError as exc:
         raise HTTPException(503, "camera snapshot unavailable") from exc
     if response.status_code != 200:
@@ -637,7 +700,13 @@ async def camera_snapshot(
 @app.get("/api/v1/zones", dependencies=[Depends(authenticated)])
 def list_zones(db: Session = Depends(get_db)):
     return [
-        {"id": zone.id, "camera_id": zone.camera_id, "name": zone.name, "polygon": json.loads(zone.polygon_json), "revision": zone.revision}
+        {
+            "id": zone.id,
+            "camera_id": zone.camera_id,
+            "name": zone.name,
+            "polygon": json.loads(zone.polygon_json),
+            "revision": zone.revision,
+        }
         for zone in db.scalars(select(ZoneRecord)).all()
     ]
 
@@ -645,7 +714,13 @@ def list_zones(db: Session = Depends(get_db)):
 @app.get("/internal/zones", dependencies=[Depends(internal_auth)])
 def internal_zones(db: Session = Depends(get_db)):
     return [
-        {"id": zone.id, "camera_id": zone.camera_id, "name": zone.name, "polygon": json.loads(zone.polygon_json), "revision": zone.revision}
+        {
+            "id": zone.id,
+            "camera_id": zone.camera_id,
+            "name": zone.name,
+            "polygon": json.loads(zone.polygon_json),
+            "revision": zone.revision,
+        }
         for zone in db.scalars(select(ZoneRecord).order_by(ZoneRecord.name)).all()
     ]
 
@@ -661,11 +736,13 @@ class ZoneBody(BaseModel):
     def validate_polygon(cls, polygon: list[tuple[float, float]]) -> list[tuple[float, float]]:
         if any(not (0 <= x <= 1 and 0 <= y <= 1) for x, y in polygon):
             raise ValueError("polygon coordinates must be normalized to [0,1]")
-        area = abs(sum(
-            polygon[index][0] * polygon[(index + 1) % len(polygon)][1]
-            - polygon[(index + 1) % len(polygon)][0] * polygon[index][1]
-            for index in range(len(polygon))
-        ))
+        area = abs(
+            sum(
+                polygon[index][0] * polygon[(index + 1) % len(polygon)][1]
+                - polygon[(index + 1) % len(polygon)][0] * polygon[index][1]
+                for index in range(len(polygon))
+            )
+        )
         if area < 1e-6:
             raise ValueError("polygon must enclose a non-zero area")
         return polygon
@@ -683,7 +760,9 @@ def update_zone(
     require_csrf(request, csrf_header or body.csrf_token)
     zone = db.get(ZoneRecord, str(zone_id))
     if zone is None:
-        zone = ZoneRecord(id=str(zone_id), camera_id=body.camera_id, name=body.name, polygon_json="[]", revision=0)
+        zone = ZoneRecord(
+            id=str(zone_id), camera_id=body.camera_id, name=body.name, polygon_json="[]", revision=0
+        )
         db.add(zone)
     zone.camera_id = body.camera_id
     zone.name = body.name
@@ -698,7 +777,9 @@ def update_zone(
 def get_settings(db: Session = Depends(get_db)):
     safe = {}
     for setting in db.scalars(select(SettingRecord)).all():
-        if any(secret in setting.key.lower() for secret in ("password", "token", "secret", "api_key")):
+        if any(
+            secret in setting.key.lower() for secret in ("password", "token", "secret", "api_key")
+        ):
             continue
         safe[setting.key] = json.loads(setting.value_json)
     return safe
@@ -715,7 +796,9 @@ def set_setting(
 ):
     require_csrf(request, csrf_token)
     if any(secret in key.lower() for secret in ("password", "token", "secret", "api_key")):
-        raise HTTPException(422, "secret values must be supplied through environment or secret files")
+        raise HTTPException(
+            422, "secret values must be supplied through environment or secret files"
+        )
     try:
         parsed = json.loads(value)
     except json.JSONDecodeError as exc:

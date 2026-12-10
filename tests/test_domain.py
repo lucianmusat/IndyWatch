@@ -5,7 +5,9 @@ from shared.indywatch.schemas import Detection, Label
 
 
 def cat(confidence: float = 0.9) -> Detection:
-    return Detection.model_validate({"class": "cat", "confidence": confidence, "bbox": [0.2, 0.2, 0.5, 0.8]})
+    return Detection.model_validate(
+        {"class": "cat", "confidence": confidence, "bbox": [0.2, 0.2, 0.5, 0.8]}
+    )
 
 
 def test_visit_requires_consecutive_confirmation() -> None:
@@ -52,7 +54,11 @@ def test_completed_visit_history_is_bounded() -> None:
     tracker = VisitTracker(confirmation_frames=1, disappearance_seconds=1)
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     for index in range(70):
-        tracker.update([cat()], now=index * 2, utc=(base + timedelta(seconds=index * 2)).isoformat())
-        tracker.update([], now=index * 2 + 1, utc=(base + timedelta(seconds=index * 2 + 1)).isoformat())
+        tracker.update(
+            [cat()], now=index * 2, utc=(base + timedelta(seconds=index * 2)).isoformat()
+        )
+        tracker.update(
+            [], now=index * 2 + 1, utc=(base + timedelta(seconds=index * 2 + 1)).isoformat()
+        )
     assert len(tracker.completed) == 64
     assert tracker.completed[-1].ended_utc is not None
