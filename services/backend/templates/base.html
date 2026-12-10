@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}IndyWatch{% endblock %}</title>
-  <link rel="stylesheet" href="/static/app.css?v=20261210-login-page">
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=20261210-logo">
+  <link rel="stylesheet" href="/static/app.css?v=20261210-logo">
   <script defer src="/static/app.js?v=20261210-login-page"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/">IndyWatch</a>
+    <a class="brand" href="/"><img class="brand-logo" src="/static/logo.svg?v=20261210-logo" alt="">IndyWatch</a>
     <nav><a href="/">Events</a><a href="/camera">Live camera</a><a href="/zones">Doormat zone</a></nav>
     <form method="post" action="/logout"><button class="text-button" type="submit">Sign out</button></form>
     <span id="system-status" class="status-chip">checking camera…</span>

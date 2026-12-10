@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">IndyWatch</title>
+  <g fill="#77c98d">
+    <ellipse cx="62" cy="104" rx="18" ry="24" transform="rotate(-20 62 104)"/>
+    <ellipse cx="103" cy="72" rx="21" ry="28" transform="rotate(-7 103 72)"/>
+    <ellipse cx="153" cy="72" rx="21" ry="28" transform="rotate(7 153 72)"/>
+    <ellipse cx="194" cy="104" rx="18" ry="24" transform="rotate(20 194 104)"/>
+    <circle cx="128" cy="160" r="50"/>
+  </g>
+  <circle cx="128" cy="160" r="30" fill="#1b3123"/>
+  <circle cx="117" cy="149" r="9" fill="#a6e3b4"/>
+</svg>
