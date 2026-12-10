@@ -12,17 +12,17 @@
     <button class="button" id="delete-selected" type="button" disabled>Delete</button>
   </div>
   <div class="table-wrap"><table>
-    <thead><tr><th><input id="select-all-events" type="checkbox" aria-label="Select all events on this page"></th><th>Started</th><th>Duration</th><th>Classification</th><th>Review</th><th>Preview</th></tr></thead>
+    <thead><tr><th><input id="select-all-events" type="checkbox" aria-label="Select all events on this page"></th><th>Preview</th><th>Duration</th><th>Classification</th><th>Review</th><th>Started</th></tr></thead>
     <tbody>
     {% for event in events %}
       <tr data-event="{{ event.id }}">
         <td><input class="event-select" type="checkbox" value="{{ event.id }}" aria-label="Select event from {{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}"{% if event.status == 'active' %} disabled title="Active events cannot be deleted"{% endif %}></td>
-        <td>{{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}</td>
+        <td>{% set thumbnail = event.media | selectattr('kind', 'equalto', 'thumbnail') | first %}
+          {% if thumbnail %}<a href="/events/{{ event.id }}"><img class="event-thumbnail" width="120" height="120" style="width:120px;height:120px;max-width:200px;object-fit:cover" loading="lazy" src="/api/v1/events/{{ event.id }}/media/{{ thumbnail.id }}" alt="Visit preview"></a>{% else %}<span class="muted">No preview</span>{% endif %}</td>
         <td>{% if event.ended_at %}{{ ((event.ended_at-event.started_at).total_seconds())|round(1) }} s{% else %}active{% endif %}</td>
         <td><span class="pill {{ event.rule_label }}">{{ (event.reviewed_label or event.rule_label)|replace('_', ' ') }}</span></td>
         <td><button class="text-button review-toggle" data-id="{{ event.id }}">{{ 'Edit' if event.review_status == 'reviewed' else 'Review' }}</button></td>
-        <td>{% set thumbnail = event.media | selectattr('kind', 'equalto', 'thumbnail') | first %}
-          {% if thumbnail %}<a href="/events/{{ event.id }}"><img class="event-thumbnail" width="120" height="120" style="width:120px;height:120px;max-width:200px;object-fit:cover" loading="lazy" src="/api/v1/events/{{ event.id }}/media/{{ thumbnail.id }}" alt="Visit preview"></a>{% else %}<span class="muted">No preview</span>{% endif %}</td>
+        <td>{{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}</td>
       </tr>
       <tr class="review-row hidden" id="review-{{ event.id }}"><td colspan="6">
         <form class="review-form" data-id="{{ event.id }}">
