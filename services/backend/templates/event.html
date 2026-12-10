@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}IndyWatch · Event {{ event.id }}{% endblock %}
 {% block content %}
-<section class="hero"><div><p class="eyebrow">VISIT DETAIL</p><h1>{{ event.started_at.strftime('%H:%M:%S %d:%m:%Y') }}</h1><p class="muted">Rule label: {{ event.rule_label }}{% if event.reviewed_label %} · Reviewed as {{ event.reviewed_label }}{% endif %}</p></div><a class="button" href="/">Back to events</a></section>
+<section class="hero"><div><p class="eyebrow">VISIT DETAIL</p><h1>{{ event.started_at.strftime('%d.%m.%Y %H:%M:%S') }}</h1><p class="muted">Rule label: {{ event.rule_label }}{% if event.reviewed_label %} · Reviewed as {{ event.reviewed_label }}{% endif %}</p></div><a class="button" href="/">Back to events</a></section>
 <section class="panel event-detail">
   <div class="panel-head"><h2>Evidence</h2><span class="muted">{{ event.status }} · {{ (event.max_confidence*100)|round }}% max detector score</span></div>
   {% set thumbnail = event.media | selectattr('kind', 'equalto', 'thumbnail') | first %}
