@@ -55,8 +55,16 @@ def backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield client, main_module
 
 
+def login(client) -> None:
+    response = client.post(
+        "/login", data={"username": AUTH[0], "password": AUTH[1]}, follow_redirects=False
+    )
+    assert response.status_code == 303
+
+
 def get_csrf(client) -> str:
-    page = client.get("/", auth=AUTH)
+    login(client)
+    page = client.get("/")
     assert page.status_code == 200
     match = CSRF_RE.search(page.text)
     assert match, "dashboard did not embed a CSRF token"
@@ -107,8 +115,67 @@ def test_health_and_ready(backend) -> None:
 
 def test_dashboard_requires_auth(backend) -> None:
     client, _ = backend
-    assert client.get("/").status_code == 401
-    assert client.get("/", auth=AUTH).status_code == 200
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"].startswith("/login?next=%2F")
+    # Browser-cached Basic credentials must not re-authenticate pages.
+    assert client.get("/", auth=AUTH, follow_redirects=False).status_code == 302
+    login(client)
+    assert client.get("/").status_code == 200
+
+
+def test_login_page_is_public(backend) -> None:
+    client, _ = backend
+    response = client.get("/login")
+    assert response.status_code == 200
+    assert 'action="/login"' in response.text
+
+
+def test_login_rejects_invalid_credentials(backend) -> None:
+    client, _ = backend
+    response = client.post(
+        "/login", data={"username": AUTH[0], "password": "wrong"}, follow_redirects=False
+    )
+    assert response.status_code == 401
+    assert "Invalid username or password." in response.text
+    assert client.get("/", follow_redirects=False).status_code == 302
+
+
+def test_login_sets_session_cookie(backend) -> None:
+    client, _ = backend
+    response = client.post(
+        "/login",
+        data={"username": AUTH[0], "password": AUTH[1], "next": "/camera"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/camera"
+    assert client.get("/").status_code == 200
+    assert client.get("/camera").status_code == 200
+    assert client.get("/api/v1/events").status_code == 200
+    assert client.get("/login", follow_redirects=False).status_code == 303
+
+
+def test_login_rejects_open_redirect_targets(backend) -> None:
+    client, _ = backend
+    for target in ("//evil.example", "https://evil.example", "/\\evil.example"):
+        response = client.post(
+            "/login",
+            data={"username": AUTH[0], "password": AUTH[1], "next": target},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+
+
+def test_logout_clears_session(backend) -> None:
+    client, _ = backend
+    login(client)
+    assert client.get("/").status_code == 200
+    response = client.post("/logout", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+    assert client.get("/", follow_redirects=False).status_code == 302
 
 
 def test_metrics_requires_auth_and_counts_events(backend) -> None:

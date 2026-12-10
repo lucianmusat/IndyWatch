@@ -9,11 +9,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -50,8 +51,9 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="IndyWatch", version="0.1.0", lifespan=lifespan)
-if SESSION_SECRET:
-    app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, https_only=os.environ.get("COOKIE_SECURE") == "1")
+if not SESSION_SECRET:
+    raise RuntimeError("SESSION_SECRET is required for dashboard login sessions")
+app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, https_only=os.environ.get("COOKIE_SECURE") == "1")
 app.mount("/static", StaticFiles(directory="services/backend/static", check_dir=False), name="static")
 templates = Jinja2Templates(directory="services/backend/templates")
 
@@ -64,23 +66,76 @@ def get_db():
         db.close()
 
 
-def authenticated(credentials: Annotated[HTTPBasicCredentials | None, Depends(security)]) -> str:
+def credentials_valid(username: str, password: str) -> bool:
     expected_user = os.environ.get("DASHBOARD_USER", "")
     expected_password = os.environ.get("DASHBOARD_PASSWORD", "")
-    if not expected_user or not expected_password or credentials is None:
-        raise HTTPException(status_code=401, detail="Authentication required", headers={"WWW-Authenticate": "Basic"})
+    if not expected_user or not expected_password:
+        return False
     # compare_digest on str rejects non-ASCII input with TypeError; compare
     # UTF-8 bytes so unusual credentials fail closed with 401 instead of 500.
-    valid = hmac.compare_digest(
-        credentials.username.encode("utf-8"), expected_user.encode("utf-8")
-    ) and hmac.compare_digest(credentials.password.encode("utf-8"), expected_password.encode("utf-8"))
-    if not valid:
-        raise HTTPException(status_code=401, detail="Invalid credentials", headers={"WWW-Authenticate": "Basic"})
-    return credentials.username
+    return hmac.compare_digest(username.encode("utf-8"), expected_user.encode("utf-8")) and hmac.compare_digest(
+        password.encode("utf-8"), expected_password.encode("utf-8")
+    )
+
+
+def session_user(request: Request) -> str | None:
+    user = request.session.get("user")
+    expected_user = os.environ.get("DASHBOARD_USER", "")
+    if user and expected_user and hmac.compare_digest(str(user).encode("utf-8"), expected_user.encode("utf-8")):
+        return str(user)
+    return None
+
+
+def resolve_user(request: Request, credentials: HTTPBasicCredentials | None) -> str | None:
+    user = session_user(request)
+    if user is None and credentials is not None and credentials_valid(credentials.username, credentials.password):
+        user = credentials.username
+    return user
+
+
+class LoginRequired(Exception):
+    def __init__(self, target: str):
+        self.target = target
+
+
+@app.exception_handler(LoginRequired)
+async def redirect_to_login(_request: Request, exc: LoginRequired) -> RedirectResponse:
+    return RedirectResponse(f"/login?next={quote(exc.target, safe='')}", status_code=302)
+
+
+def authenticated(
+    request: Request,
+    credentials: Annotated[HTTPBasicCredentials | None, Depends(security)],
+) -> str:
+    user = resolve_user(request, credentials)
+    if user is None:
+        detail = "Invalid credentials" if credentials is not None else "Authentication required"
+        raise HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Basic"})
+    return user
+
+
+def page_user(request: Request) -> str:
+    # Session only: browser-cached HTTP Basic credentials would silently
+    # re-authenticate pages right after logout.
+    user = session_user(request)
+    if user is None:
+        target = request.url.path
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        raise LoginRequired(target)
+    return user
+
+
+def safe_next(target: str | None) -> str:
+    if not target or not target.startswith("/") or target.startswith("//"):
+        return "/"
+    if "\\" in target or not target.isprintable():
+        return "/"
+    return target
 
 
 def require_csrf(request: Request, supplied: str | None) -> None:
-    token = request.session.get("csrf") if "session" in request.scope else None
+    token = request.session.get("csrf")
     if not token or not supplied or not hmac.compare_digest(
         str(token).encode("utf-8"), supplied.encode("utf-8")
     ):
@@ -88,8 +143,6 @@ def require_csrf(request: Request, supplied: str | None) -> None:
 
 
 def issue_csrf(request: Request) -> str:
-    if "session" not in request.scope:
-        return ""
     request.session.setdefault("csrf", secrets.token_urlsafe(32))
     return request.session["csrf"]
 
@@ -110,6 +163,37 @@ def ready(db: Session = Depends(get_db)) -> dict[str, str]:
     except Exception as exc:
         raise HTTPException(503, "database unavailable") from exc
     return {"status": "ready"}
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str | None = None):
+    if session_user(request):
+        return RedirectResponse(safe_next(next), status_code=303)
+    return templates.TemplateResponse(request=request, name="login.html", context={"next": safe_next(next)})
+
+
+@app.post("/login")
+def login(
+    request: Request,
+    username: Annotated[str, Form()],
+    password: Annotated[str, Form()],
+    next: Annotated[str | None, Form()] = None,
+):
+    if not credentials_valid(username, password):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"next": safe_next(next), "error": "Invalid username or password."},
+            status_code=401,
+        )
+    request.session["user"] = username
+    return RedirectResponse(safe_next(next), status_code=303)
+
+
+@app.post("/logout")
+def logout(request: Request, _user: str = Depends(authenticated)) -> RedirectResponse:
+    request.session.clear()
+    return RedirectResponse("/login", status_code=303)
 
 
 @app.get("/metrics", dependencies=[Depends(authenticated)])
@@ -139,7 +223,7 @@ def dashboard(
     request: Request,
     page: int = 1,
     false_positives: Literal["all", "hide", "only"] = "all",
-    _user: str = Depends(authenticated),
+    _user: str = Depends(page_user),
     db: Session = Depends(get_db),
 ):
     page_size = 10
@@ -171,7 +255,7 @@ def dashboard(
 
 
 @app.get("/camera")
-def camera_page(request: Request, _user: str = Depends(authenticated)):
+def camera_page(request: Request, _user: str = Depends(page_user)):
     return templates.TemplateResponse(
         request=request,
         name="camera.html",
@@ -180,12 +264,12 @@ def camera_page(request: Request, _user: str = Depends(authenticated)):
 
 
 @app.get("/zones")
-def zones_page(request: Request, _user: str = Depends(authenticated)):
+def zones_page(request: Request, _user: str = Depends(page_user)):
     return templates.TemplateResponse(request=request, name="zones.html", context={"csrf": issue_csrf(request)})
 
 
 @app.get("/events/{event_id}")
-def event_page(event_id: UUID, request: Request, _user: str = Depends(authenticated), db: Session = Depends(get_db)):
+def event_page(event_id: UUID, request: Request, _user: str = Depends(page_user), db: Session = Depends(get_db)):
     record = db.get(EventRecord, str(event_id))
     if not record:
         raise HTTPException(404, "event not found")

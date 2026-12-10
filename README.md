@@ -71,7 +71,7 @@ To access the dashboard from another computer while keeping it bound to loopback
 ssh -L 8080:127.0.0.1:8080 <user>@<host-address>
 ```
 
-Then open `http://127.0.0.1:8080` on that computer. If you choose to bind the dashboard to a network interface, put it behind a trusted HTTPS reverse proxy or VPN. The built-in dashboard uses HTTP Basic authentication; do not expose it directly to the public internet.
+Then open `http://127.0.0.1:8080` on that computer. If you choose to bind the dashboard to a network interface, put it behind a trusted HTTPS reverse proxy or VPN. The dashboard signs in through a login page that sets a session cookie; the same `DASHBOARD_USER`/`DASHBOARD_PASSWORD` credentials also work as HTTP Basic auth for API and `/metrics` clients. Do not expose it directly to the public internet. When serving over HTTPS, set `COOKIE_SECURE=1` so the session cookie is flagged secure.
 
 ## Configuration
 

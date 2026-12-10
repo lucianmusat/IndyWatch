@@ -7,3 +7,5 @@
 .event-thumbnail{display:block;width:120px;height:120px;max-width:200px;object-fit:cover;border-radius:6px}.evidence-thumbnail{display:block;width:100%;max-height:45vh;object-fit:contain;background:#050605}.evidence-message{padding:18px 20px}
 
 .event-filters{display:flex;align-items:center;gap:12px;padding:12px 20px}.event-filters select{padding:7px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px}
+
+.login-main{max-width:none;min-height:100vh;display:grid;place-items:center;padding:24px}.login-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px;width:min(380px,100%);display:grid;gap:16px}.login-card h1{font-size:26px;margin:0}.login-card label{display:grid;gap:6px;color:var(--muted);font-size:13px}.login-card input{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#101310;color:var(--text);font:inherit;width:100%}.login-card input:focus{outline:none;border-color:var(--accent)}.login-error{margin:0;color:var(--red);font-size:13px}.topbar form{margin:0}.topbar .text-button{color:var(--muted);font-size:13px}.topbar .text-button:hover{color:var(--green)}
