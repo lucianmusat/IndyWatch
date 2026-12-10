@@ -1,70 +1,143 @@
 # IndyWatch
 
-Local-first hallway monitoring for Indy. The project is being implemented in phases; see [PLAN.md](PLAN.md) for the architecture and acceptance criteria.
+IndyWatch is a self-hosted, local-first camera monitor for recording cat activity in a hallway. It captures a camera stream, uses an NCNN object detector to identify cat visits, saves event clips and snapshots, and provides a password-protected web dashboard for live viewing and review.
 
-## Current hardware baseline
+The application is intended for a single camera and a Linux host running Docker Compose. Media and the SQLite database remain on the host. The dashboard is designed to bind to loopback by default.
 
-Probed on 2026-12-07:
+> **Project status:** IndyWatch is an early, single-installation release. Core capture, event recording, review, zone configuration, retention and suspicious-activity email are implemented. Detection quality has not been measured on a representative labeled dataset, and long-duration reliability has not been validated. Treat alerts as prompts for human review, not as verified behavior or safety monitoring.
 
-| Item | Observed |
-|---|---|
-| Board | Raspberry Pi 4 Model B Rev 1.4 |
-| CPU / memory | 4× Cortex-A72, 8 GB RAM |
-| OS / userspace | Raspberry Pi OS Lite (Debian 13 Trixie), 64-bit `arm64` / `aarch64`, Python 3.13.5 |
-| Docker | Docker 26.1.5, Compose 2.26.1, `arm64` |
-| Camera | `usb-2K_Webcam_2K_Webcam-video-index0` (`/dev/video0`) |
-| Camera modes | MJPEG up to 1920×1080 at 30 FPS; YUYV 1920×1080 at 5 FPS |
-| Media tools | FFmpeg 7.1.5, ffprobe and v4l2-ctl installed |
-| Storage | 116 GB root microSD, about 104 GB free; no separate data disk detected |
-| Temperature | 58 °C shortly after boot; 66 °C after 3-minute concurrent inference and capture |
+## Features
 
-The Pi now runs native 64-bit userspace, Python and Docker after a clean OS install. Hardware probe output can be refreshed with `python3 scripts/hardware_probe.py` (local host) or run directly on the Pi.
+- Continuous camera capture with a bounded rolling buffer and event-based recording.
+- Local cat detection through an NCNN inference service.
+- Event timeline with snapshots, clips, confidence, zone dwell and review labels.
+- Live camera preview, manual snapshots and an editable polygon zone.
+- Optional email alerts for events classified as suspicious by a simple dwell-time rule.
+- Configurable media retention and storage quota.
+- Docker Compose services for capture, inference, dashboard and background processing.
 
-## Phase 1 checks
+IndyWatch detects cats as a class; it does not identify an individual cat. A long stay in the configured zone is labeled suspicious by a rule. The label does not establish urination or any other specific behavior. Optional vision-model settings are reserved and do not provide behavior analysis in this release.
 
-Checks performed 2026-12-07; see [hardware validation report](docs/hardware-validation.md):
+## Requirements
 
-- The webcam is UVC capture at the stable `/dev/v4l/by-id/usb-2K_Webcam_2K_Webcam-video-index0` path. It streams 1920×1080 MJPEG at 30 FPS and identifies itself without a serial number.
-- Native MJPEG passthrough to Matroska recorded 1080p for 180 seconds while the NCNN detector benchmark ran. It produced 2,690 frames (about 15 FPS actual) with no capture command failure.
-- Offline 1080p15 H.264 conversion ran at 2.37× with `libx264` and 3.14× using the confirmed Pi V4L2 encoder (`/dev/video11`, `bcm2835-codec-encode`). A separate 720p conversion ran at 4.9× and 6.84× respectively. Conversion remains asynchronous as the revised architecture requires.
-- NCNN 1.0.20261020 and NumPy 2.5.5 install and import on Python 3.13 ARM64. A temporary NanoDet-M NCNN artifact loaded and ran while native camera recording was active. At four threads, median forward latency was 69.77 ms at 320, 120.33 ms at 416, and 294.22 ms at 640. This is a compute benchmark only; it does not establish correct preprocessing, detection quality or visit recall.
-- The Pi has no separate data disk detected. The 180-second 1080p native MJPEG file was 376 MB, about 2.09 MB/s. Keeping that stream for the plan's 25 visits/day × 30 seconds would use about 47 GB per 30 days. The worker now removes raw event segments after converting them to 2 Mbps H.264, which projects to about 5.6 GB per 30 days before snapshots and overhead.
+- A 64-bit Linux host. Raspberry Pi 4 and similar ARM64 systems are the target; other Linux hosts may work but have not been broadly validated.
+- Docker Engine with the Compose plugin.
+- A supported USB Video Class (UVC) camera available through Video4Linux2.
+- A compatible NCNN model artifact. Model weights are not distributed in this repository; see [Detector models](models/README.md).
+- Persistent storage sized for the configured retention and event rate. A USB SSD is preferable to a system microSD card for regular recording.
 
-Representative labeled hallway clips are not in the repository, so visit-level recall and empty-scene false positives remain unmeasured. The development host has an RTX 4090, suitable for model export. Detector preprocessing, outputs, model license and provenance still need review before choosing a deployable artifact.
+Camera frame rate, detector throughput, storage use and thermals depend on the host, camera, model and settings. See [Hardware validation](docs/hardware-validation.md) for one Raspberry Pi 4 measurement set.
 
-## Development status
+## Install
 
-The repository now contains an initial runnable implementation of the monitor, NCNN inference API, FastAPI dashboard, SQLite migrations and background clip/notification worker. The Pi smoke check verified capture, preview, authentication, database startup and native ARM64 image builds. The NanoDet-M decoder now handles NCNN's cell-major output arrays and the aliased detection schema. On one saved 1920×1080 hallway frame, the detector returned a cat at 0.524 confidence with 416 input and a 0.40 cutoff; a clear reference cat returned 0.653. The running Pi monitor and inference services are healthy. This is a useful smoke check, not a visit-recall measurement; representative labeled hallway footage is still needed to measure missed visits and false alarms.
+Clone the repository and enter the project directory:
 
-## Run on the Pi
+```sh
+git clone https://github.com/lucianmusat/IndyWatch.git
+cd IndyWatch
+```
 
-The deployment maps the webcam's stable host path from `CAMERA_DEVICE` in `.env` to `/dev/video0` inside the container. Keep `camera.device: /dev/video0` in the settings file.
+Create the deployment environment file and settings file:
 
 ```sh
 cp .env.example .env
-```
-
-Replace the dashboard password, session secret and internal token in `.env`, then prepare persistent directories and settings:
-
-```sh
 mkdir -p data/config models/active
 cp settings.example.yaml data/config/settings.yaml
-docker compose build
-docker compose up -d
-docker compose ps
 ```
 
-The dashboard binds to `127.0.0.1:8080` by default. From another machine, use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 lucian@<pi-address>`) and open `http://127.0.0.1:8080`; alternatively set `DASHBOARD_BIND` to the Pi's LAN address in `.env`. Install a detector's `model.ncnn.param`, `model.ncnn.bin` and optional `metadata.json` under `models/active/` before expecting visit events. The inference container becomes healthy only when those files load.
-
-`data/config/settings.yaml` is the single source of truth for camera, detector (`input_size`, `threads`, `confidence`), recording and retention/quota tunables; `.env` carries secrets and deployment bindings only. The former `MODEL_INPUT_SIZE`, `NCNN_THREADS`, `DETECTION_THRESHOLD`, `RETENTION_DAYS`, `MAX_STORAGE_GB` and `MIN_FREE_GB` environment variables are deprecated: if still set they win over the file but log a startup warning, so remove them from `.env` once the settings file reflects your values. Detector changes need `docker compose restart inference`; retention changes apply on the worker's next pass.
-
-To inspect the services and stop them:
+Edit `.env` before starting the stack. Set unique values for `DASHBOARD_PASSWORD`, `SESSION_SECRET` and `INDYWATCH_INTERNAL_TOKEN`. Use a long random password and secrets. Set `CAMERA_DEVICE` to a stable device path when available; list camera links with:
 
 ```sh
+ls -l /dev/v4l/by-id/
+```
+
+Set `VIDEO_GID` to the host group ID that can access the camera device. If the camera is available at `/dev/video0`, the defaults may be suitable. Keep the in-container `camera.device` setting at `/dev/video0`.
+
+Install a compatible detector artifact under `models/active/`. The inference service expects `model.ncnn.param` and `model.ncnn.bin`; see [Detector models](models/README.md) for the supported graph and provenance requirements. The service will not become ready without a loadable model.
+
+Start the services:
+
+```sh
+docker compose up --build -d
+docker compose ps
 docker compose logs -f
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) on the host and sign in with the dashboard credentials from `.env`. Live preview requires a working camera. Cat detection and visit recording also require a detector that has loaded successfully.
+
+To access the dashboard from another computer while keeping it bound to loopback, use an SSH tunnel:
+
+```sh
+ssh -L 8080:127.0.0.1:8080 <user>@<host-address>
+```
+
+Then open `http://127.0.0.1:8080` on that computer. If you choose to bind the dashboard to a network interface, put it behind a trusted HTTPS reverse proxy or VPN. The built-in dashboard uses HTTP Basic authentication; do not expose it directly to the public internet.
+
+## Configuration
+
+`data/config/settings.yaml` contains camera, inference, recording, behavior-rule, notification and interface settings. Start from [settings.example.yaml](settings.example.yaml). The main options include:
+
+| Setting | Purpose |
+|---|---|
+| `camera.*` | Capture device, frame dimensions, rate and pixel format |
+| `inference.*` | NCNN input size, sampling rates, thread count, confidence threshold and timeout |
+| `recording.*` | Pre-roll, visit timeout, clip limit and storage cleanup thresholds |
+| `behaviour.suspicious_dwell_seconds` | Zone dwell threshold for the rule-based suspicious label |
+| `ui.*` | Display timezone, preview rate and viewer limit |
+
+`.env` holds deployment bindings and secrets, including the camera host path, dashboard credentials and internal service token. SMTP fields are optional and used for suspicious-event email. The legacy environment overrides for detector and retention tuning are deprecated; configure those values in `settings.yaml` instead.
+
+The current settings file is read by services at startup. Restart the affected containers after changing settings:
+
+```sh
+docker compose restart monitor inference worker
+```
+
+Settings exposed in the dashboard are not a complete replacement for editing the YAML file. In particular, SMTP and service configuration are not dynamically reloaded.
+
+## Storage and privacy
+
+The Compose stack stores application data under `data/`:
+
+- `data/indywatch.db` contains event and configuration records.
+- `data/events/` contains event manifests, snapshots and clips.
+- `data/snapshots/` contains manual snapshots.
+- `data/config/settings.yaml` contains runtime settings.
+
+The monitor keeps its rolling camera buffer in bounded temporary storage. Event media is written to the persistent data directory. The background worker converts event segments to MP4 and removes raw segments after successful conversion. Retention and quota cleanup remove older, unpinned completed events; pinning is represented by a `.pinned` marker in an event directory. Manual snapshots currently have no automatic cleanup policy.
+
+All camera access is local by default. Email alerts send event details and an image attachment through the SMTP server you configure. Do not enable a remote vision provider unless you understand where its image data will be processed; behavior-provider options are not active in this release.
+
+Back up `data/` while the stack is stopped or use a SQLite-aware backup procedure. Include event media and settings in the backup. A database-only backup does not preserve the associated clips and snapshots.
+
+## Operations
+
+View service status and logs:
+
+```sh
+docker compose ps
+docker compose logs -f backend monitor inference worker
+```
+
+Stop the stack without deleting persistent data:
+
+```sh
 docker compose down
 ```
 
-The rolling MJPEG buffer lives in the monitor container's bounded tmpfs, avoiding continuous writes to the Pi's microSD. Event segments are copied to persistent storage while a visit is active, then converted to H.264 and the raw segments are removed. The worker applies the retention and quota values from `settings.yaml` (`recording.retention_days`, `max_storage_gb`, `min_free_gb`; defaults 30 days / 45 GB / 5 GB free), deleting oldest completed unpinned events and their database rows when needed; active events are never deleted. A `.pinned` file in an event directory excludes that event from cleanup. The quota counts event files, including thumbnails and clips. Manual snapshots live outside event directories and do not yet have a cleanup policy.
+The backend and monitor expose health endpoints on the internal Compose network. The inference service is ready only when a compatible model loads. If the dashboard is available but no visits appear, check camera access, inference readiness, and the detector logs first.
 
-This is a development deployment: SMTP values are read by the worker, but the settings API does not yet update live service configuration. Keep the dashboard on loopback or behind a trusted HTTPS proxy.
+## Known limitations
+
+- The NCNN adapter currently supports a NanoDet-M style COCO detection head. Arbitrary NCNN exports are not interchangeable.
+- There is no published visit-level recall or false-positive measurement. The prototype frame checks are not an accuracy evaluation.
+- Zone dwell is a geometric heuristic based on the bottom center of a detected box. Camera angle and calibration affect results.
+- The suspicious label is rule-based and must not be interpreted as a diagnosis or proof of an action.
+- Full-stack soak testing, camera disconnect recovery, multi-viewer load and backup restoration have not been validated as release guarantees.
+- The dashboard is a compact local interface, not a multi-user administration system.
+
+See the [engineering roadmap](docs/roadmap.md) for the current validation priorities and [hardware report](docs/hardware-validation.md) for measured platform results.
+
+## License and model weights
+
+This repository does not currently include an explicit software license. Review the model's upstream license and provenance separately before using or redistributing weights. No model weights are committed as part of this source distribution.

@@ -1,51 +1,52 @@
-# IndyWatch hardware validation
+# Hardware validation report
 
-**Date:** 2026-12-07  
-**Target:** Raspberry Pi 4 Model B Rev 1.4, 8 GB  
-**Status:** Preliminary Phase 1 gate passed for capture/recording and detector throughput. Accuracy, 24-hour soak, disconnect recovery, viewer concurrency and full application load remain unvalidated.
+This report records an initial feasibility check on one Raspberry Pi 4 Model B (Rev 1.4, 8 GB) installation. Results are specific to the tested hardware, software versions, camera and prototype model. They are not performance guarantees or a complete release qualification.
 
-## Platform
+**Test date:** 2026-12-07
 
-| Measure | Result |
+**Validation status:** Initial capture, conversion and inference-throughput checks passed. Detection quality, long-duration operation, disconnect recovery, multi-viewer load and full-stack reliability remain unvalidated.
+
+## Test platform
+
+| Component | Observed configuration |
 |---|---|
-| OS | Debian GNU/Linux 13 (Trixie), Raspberry Pi OS Lite |
-| Kernel / machine | Linux 6.18.65+rpt-rpi-v8, `aarch64` |
-| Userspace | 64-bit, `arm64` |
+| Board | Raspberry Pi 4 Model B Rev 1.4, 8 GB RAM |
+| OS | Raspberry Pi OS Lite, Debian 13 Trixie, 64-bit ARM64 |
 | CPU | Four Cortex-A72 cores |
-| Memory | 7.6 GiB RAM; 2 GiB zram swap |
-| Python | 3.13.5, 64-bit ELF |
-| Docker / Compose | Docker 26.1.5, Compose 2.26.1; ARM64 `hello-world` container succeeded |
-| Storage | 116.4 GB microSD; 104 GB free at inspection; no separate drive |
-| Camera path | `/dev/v4l/by-id/usb-2K_Webcam_2K_Webcam-video-index0` |
-| Camera permissions | `lucian` belongs to `video` group |
-| Idle-ish temperature | 58.4 °C shortly after boot, display attached |
+| Python | 3.13.5, 64-bit |
+| Docker / Compose | Docker 26.1.5 / Compose 2.26.1 |
+| Storage | 116 GB microSD; approximately 104 GB free at inspection; no separate data drive |
+| Camera | USB UVC webcam, exposed through `/dev/video0` |
+| Camera modes | MJPEG up to 1920×1080 at 30 advertised FPS; YUYV up to 1920×1080 at 5 FPS |
 
-The native OS install cleared the previous passwordless SSH key. SSH password access works. Do not place that password in project configuration.
+The system reported 58 °C shortly after boot. Temperature reached 66.2 °C during a concurrent camera recording and detector-forward benchmark. These are point-in-time observations, not thermal-soak results.
 
-## Camera and media
+## Capture and encoding
 
-The webcam exposes MJPEG up to 1920×1080 at 30 FPS and YUYV up to 1920×1080 at 5 FPS. MJPEG packet passthrough to Matroska was tested at 720p and 1080p. A 180-second 1080p request yielded 2,690 frames over 179.976 seconds (14.95 frames/s actual), 376 MB. The format advertises 30 FPS, but the measured frame count shows that this run delivered about 15 FPS. Treat timestamps and measured frame counts as authoritative, not the format's nominal rate.
+MJPEG packet passthrough to Matroska was tested at 720p and 1080p. A 180-second 1080p recording contained 2,690 frames over 179.976 seconds (about 14.95 FPS), despite the camera mode advertising 30 FPS. Use measured timestamps and frame counts when tuning a deployment.
 
-The Pi's V4L2 H.264 encoder is confirmed: FFmpeg selected `/dev/video11`, driver `bcm2835-codec`, card `bcm2835-codec-encode`, with YU12 input and H.264 output. This distinguishes the successful encoder from the earlier ambiguous V4L2 result on the old OS.
+The tested system exposed a V4L2 H.264 encoder. Conversion measurements were:
 
-| Conversion of recorded source | Encoder speed | CPU time / wall time | Peak RSS |
+| Conversion | Speed relative to real time | CPU time / wall time | Peak RSS |
 |---|---:|---:|---:|
-| 1080p source → 1080p15, `libx264` ultrafast | 2.37× real time | 10.19 s / 3.38 s | 158 MB |
-| 1080p source → 1080p15, `h264_v4l2m2m` | 3.14× real time | 6.91 s / 2.53 s | 92 MB |
-| 720p source → 720p15, `libx264` ultrafast | 4.9× real time | Not captured | Not captured |
-| 720p source → 720p15, `h264_v4l2m2m` | 6.84× real time | Not captured | Not captured |
+| 1080p source to 1080p15, `libx264` ultrafast | 2.37× | 10.19 s / 3.38 s | 158 MB |
+| 1080p source to 1080p15, `h264_v4l2m2m` | 3.14× | 6.91 s / 2.53 s | 92 MB |
+| 720p source to 720p15, `libx264` ultrafast | 4.9× | Not recorded | Not recorded |
+| 720p source to 720p15, `h264_v4l2m2m` | 6.84× | Not recorded | Not recorded |
 
-All converted files were valid H.264 MP4, `yuv420p`, with 15 FPS and 8–10 second duration. Conversion was faster than real time, but still must run in a low-priority worker and yield to capture/inference.
+The converted files were valid H.264 MP4 at 15 FPS. Conversion ran faster than real time in these short checks; the worker should still yield CPU to capture and inference under sustained load.
 
-### Storage estimate
+## Storage estimate
 
-The native 1080p MJPEG sample was 375,851,878 bytes / 179.976 seconds = 2.09 MB/s. If kept as event media, 25 visits/day × 30 seconds/visit would use roughly 1.57 GB/day or 47 GB per 30 days, before filesystem overhead. The worker now converts events to 2 Mbps H.264 and removes the raw segments after successful conversion; that target rate projects to about 188 MB/day or 5.6 GB per 30 days, before thumbnails and filesystem overhead. The persistent event quota defaults to 45 GB, with a five GB minimum free-space target. The rolling buffer itself is held in a 128 MB tmpfs.
+The 1080p MJPEG sample used 375,851,878 bytes over 179.976 seconds (about 2.09 MB/s). At 25 visits per day and 30 seconds per visit, retaining that raw stream would use approximately 47 GB per 30 days. The configured workflow converts event media to a target of 2 Mbps and removes raw segments after successful conversion. At that target bitrate, the same visit assumption projects to about 5.6 GB per 30 days, before thumbnails, filesystem overhead and manual snapshots.
 
-## NCNN target benchmark
+The rolling buffer uses bounded temporary storage. The default event quota and minimum free-space target are configurable in `data/config/settings.yaml`; actual requirements depend on local visit volume and retention policy.
 
-Installed temporary benchmark environment: NCNN 1.0.20261020 (CPython 3.13 manylinux aarch64 wheel), NumPy 2.5.5. Both imported successfully. A NanoDet-M NCNN model loaded and all output blobs extracted on target. It ran concurrently with the 180-second native 1080p camera recording. Each cell below uses 5 warmup iterations and 50 measured forwards; the same synthetic constant input tensor is reused. Timings include NCNN forward and output extraction, but not image decode/resize/normalization or detection postprocessing.
+## NCNN throughput probe
 
-| Input | Threads | p50 latency | p95 latency | Mean throughput | Process peak RSS |
+The benchmark used NCNN 1.0.20261020 and NumPy 2.5.5 on ARM64. A temporary NanoDet-M NCNN model ran while the camera was recording. Each result used five warm-up iterations and 50 measured forwards on the same synthetic constant input tensor. Timings include NCNN forward execution and output extraction, but exclude image decoding, resize/normalization and detector postprocessing.
+
+| Input size | Threads | Median latency | p95 latency | Mean throughput | Process peak RSS |
 |---:|---:|---:|---:|---:|---:|
 | 320 | 1 | 107.47 ms | 108.19 ms | 9.30 FPS | 33 MB |
 | 320 | 2 | 81.55 ms | 82.47 ms | 12.25 FPS | 33 MB |
@@ -57,24 +58,19 @@ Installed temporary benchmark environment: NCNN 1.0.20261020 (CPython 3.13 manyl
 | 640 | 2 | 336.83 ms | 337.73 ms | 2.97 FPS | 70 MB |
 | 640 | 4 | 294.22 ms | 300.43 ms | 3.40 FPS | 70 MB |
 
-The 320 and 416 settings have headroom for the revised 2–3 FPS active target. At 640, one thread barely reaches 2 FPS, so it is not the recommended operating point on this model. Temperature reached 66.2 °C after the concurrent capture and inference run, below the Pi's thermal throttle point; check actual throttle flags and cooling during a longer soak before release.
+These are compute-only results for a prototype artifact. They do not measure end-to-end monitoring throughput or detection quality. The temporary model's source repository did not provide a clear license for its weights; it must not be redistributed without resolving its provenance and license.
 
-**Model provenance limitation:** the timing artifact came from `nihui/ncnn-assets` commit `45681cf121a3b12caab69c94f8b0ca336024e054`; it is a legacy NanoDet-M timing probe only. The repository tree did not provide an explicit license file, so it must not be selected or redistributed until weight license and provenance are resolved. SHA-256: `nanodet_m.param` `8543dccd5604ded10d06bdb2b2f702f8f2f1dac09652c81750f21bf0a6e3f1a8`; `nanodet_m.bin` `8d7f846cfc340a3ef66389f174a66819709f7182b9d35788ee1506679caac65e`. Temporary model and environment files were stored under `/tmp` on the Pi.
+## Application smoke check
 
-## Initial application smoke check
+The Compose services were built natively for ARM64 and started on the test Pi. The database migration completed; backend and monitor health checks passed. Dashboard authentication returned an unauthorized response without credentials and loaded with valid credentials. The authenticated camera page returned an MJPEG stream, and the camera status endpoint reported a fresh frame.
 
-The Compose stack was built natively on the Pi as ARM64 and started on 2026-12-07. The SQLite migration ran; backend and monitor health checks passed. The dashboard returned 401 without Basic credentials and 200 with credentials. The authenticated camera page returned an MJPEG stream containing JPEG frames; `/camera/status` reported a fresh frame. The monitor uses FFmpeg's second output to copy the webcam's already-compressed JPEG packets into the live preview pipe, avoiding a separate FFmpeg decode process per frame.
+The inference service did not become ready when no model files were installed. A separate prototype run detected a cat in a saved 1080p frame, but this was a smoke check only. No labeled dataset was available to measure visit-level recall, false alarms or missed visits.
 
-At 1080p capture with the detector unavailable, the monitor container used about 14% CPU in a point-in-time Docker sample, and the 128 MB tmpfs held about 25 MB of rolling segments. Temperature fell from 78 °C immediately after the image build to 71 °C after a short cooldown; `vcgencmd get_throttled` returned `0x0` at both checks. This is a short capture-only smoke check, not a thermal soak under inference. The inference API starts but `/ready` returns 503 because `models/active/` is empty; it is expected to remain unhealthy until a vetted artifact is installed.
+## Outstanding validation
 
-## Feasibility and open validation
-
-**Feasible to proceed with a native MJPEG pipeline and asynchronous MP4 conversion.** The measured detector timing also clears the 2 FPS compute target on a compact NCNN model at 320/416 input during camera recording. Keep latest-frame semantics, bounded buffers and low-priority conversion; reserve CPU for capture.
-
-Still needed before a reliable release:
-
-- Pick a candidate with verified code and weight licensing, pin its source/version/checksum, and implement/test preprocessing, class mapping and postprocessing against the reference runtime.
-- Run the candidate on representative hallway footage, including empty scene, day/night, partial occlusion and fast crossings. There is currently no labeled event corpus, so no visit-level recall or false-positive claim is possible.
-- Measure CPU utilization and V4L2 frame sequence/drop counts under full inference and conversion load.
-- Test camera unplug/replug, MJPEG container recovery, queue pressure, and browser playback.
-- Run two-viewer preview and the 24-hour soak test; watch CPU temperature/throttle state, memory, queue depth and microSD growth.
+- Confirm detector source, export procedure, checksum and model-license compatibility for the selected deployment artifact.
+- Evaluate on representative footage across empty scenes, lighting conditions, occlusions and fast crossings; publish sample size and error rates.
+- Measure dropped frames, CPU use, memory and temperature during full capture, inference and conversion load.
+- Test camera unplug/replug, service restarts, storage pressure and event recovery after interruption.
+- Validate browser playback and concurrent live viewers under sustained recording.
+- Complete a long-duration soak test and test backup restoration for both database and media.

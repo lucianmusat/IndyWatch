@@ -1,11 +1,31 @@
-# Detector artifacts
+# Detector model files
 
-Model weights are excluded from version control. The inference service expects an NCNN model under `models/active/`:
+Model weights are excluded from this repository. Before starting inference, place a compatible NCNN model in `models/active/`:
 
-- `model.ncnn.param`
-- `model.ncnn.bin`
-- optional `metadata.json` with `version`, `input_name`, `output_names`, `class_names`, `mean`, and `std`
+```text
+models/active/
+├── model.ncnn.param
+├── model.ncnn.bin
+└── metadata.json       # optional, recommended for provenance
+```
 
-The active directory currently contains a NanoDet-M COCO prototype from `nihui/ncnn-assets` commit `45681cf121a3b12caab69c94f8b0ca336024e054`. Its files and SHA-256 values are recorded in `active/metadata.json`. The decoder explicitly converts NCNN's cell-major class and DFL outputs. The Pi runs at 416 input with a 0.40 detector and tracker threshold. A saved hallway frame with a cat produced a 0.524 cat detection; this smoke check does not establish visit recall or false-positive rates, so treat it as an initial detector rather than a validated release model.
+The current inference adapter is designed for a NanoDet-M style COCO head with 80 classes, three output levels (strides 8, 16 and 32) and 8-bin distribution focal loss outputs. The model's class metadata must include `cat`. An arbitrary NCNN export will not work without a matching decoder and preprocessing implementation.
 
-The current inference adapter is specifically for the NanoDet three-level COCO head (80 classes, strides 8/16/32, 8-bin DFL). A different NCNN graph needs an adapter and a recorded export recipe. Keep model provenance, exact version, and checksums alongside the artifact.
+The optional `metadata.json` records model provenance and may specify `version`, `input_name`, `output_names`, `class_names`, `mean` and `std`. Record the original source, exact revision, export settings and SHA-256 checksums for both model files. Do not copy model weights into a public release unless their license permits redistribution.
+
+## Readiness and troubleshooting
+
+The inference service reports ready only after it has loaded a valid model. Check its readiness and logs with:
+
+```sh
+docker compose ps
+docker compose logs inference
+```
+
+After installing or replacing a model, restart inference:
+
+```sh
+docker compose restart inference
+```
+
+The project's local development environment has used a NanoDet-M COCO artifact from `nihui/ncnn-assets` as a prototype. That artifact's provenance and redistribution rights must be reviewed independently. Its detection smoke checks are not a benchmark of visit recall or false-positive rates. No model weights are included in this repository checkout.
