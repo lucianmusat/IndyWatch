@@ -400,3 +400,34 @@ def test_dashboard_pet_filter(backend) -> None:
     page = client.get("/", params={"pet": pet_id})
     assert page.status_code == 200
     assert "Buddy" in page.text
+
+
+def test_review_form_pet_default_and_disabled(backend) -> None:
+    client, _ = backend
+    event_id = uuid4()
+    assert post_event(client, event_id).status_code == 200
+    login(client)
+
+    # No pets registered: the select is disabled.
+    page = client.get(f"/events/{event_id}")
+    assert 'name="pet_id" disabled' in page.text
+
+    # Registration order (not alphabetical) decides the default.
+    zoe_id = create_pet(client, "Zoe").json()["id"]
+    amy_id = create_pet(client, "Amy").json()["id"]
+    page = client.get(f"/events/{event_id}")
+    assert f'value="{zoe_id}" selected' in page.text
+    assert f'value="{amy_id}" selected' not in page.text
+
+    # An explicit assignment wins over the default.
+    assert (
+        client.put(
+            f"/api/v1/events/{event_id}/review",
+            json={"label": "walking", "pet_id": amy_id, "csrf_token": get_csrf(client)},
+            auth=AUTH,
+        ).status_code
+        == 200
+    )
+    page = client.get(f"/events/{event_id}")
+    assert f'value="{amy_id}" selected' in page.text
+    assert f'value="{zoe_id}" selected' not in page.text

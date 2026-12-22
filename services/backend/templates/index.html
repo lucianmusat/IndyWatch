@@ -29,7 +29,7 @@
       <tr class="review-row hidden" id="review-{{ event.id }}"><td colspan="7">
         <form class="review-form" data-id="{{ event.id }}">
           <label>Correct label <select name="label">{% for value, title in [('walking', 'Walking'), ('stationary', 'Stationary'), ('investigating', 'Investigating'), ('suspicious', 'Suspicious'), ('sitting', 'Sitting'), ('lying', 'Lying'), ('sniffing', 'Sniffing'), ('crouching', 'Crouching'), ('grooming', 'Grooming'), ('possible_urination', 'Possible urination'), ('unknown', 'Unknown'), ('false_positive_person', 'False positive — person'), ('false_positive_robot_vacuum', 'False positive — robot vacuum'), ('false_positive_other', 'False positive — other')] %}<option value="{{ value }}"{% if value == (event.reviewed_label or event.rule_label) %} selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
-          <label>Pet <select name="pet_id"><option value="">Unassigned</option>{% for item in pets %}<option value="{{ item.id }}"{% if event.pet_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+          <label>Pet <select name="pet_id"{% if not pets %} disabled{% endif %}><option value="">Unassigned</option>{% for item in pets %}<option value="{{ item.id }}"{% if event.pet_id == item.id or (not event.pet_id and loop.first) %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
           <label>Note <input name="note" maxlength="2000" value="{{ event.review_note or '' }}"></label><button class="button" type="submit">Save review</button>
         </form>
       </td></tr>

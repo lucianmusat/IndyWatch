@@ -279,7 +279,8 @@ def dashboard(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    pets = db.scalars(select(PetRecord).order_by(PetRecord.name)).all()
+    # Registration order: the review form defaults to the first pet added.
+    pets = db.scalars(select(PetRecord).order_by(PetRecord.created_at)).all()
     csrf = issue_csrf(request)
     return templates.TemplateResponse(
         request=request,
@@ -336,7 +337,8 @@ def event_page(
         raise HTTPException(404, "event not found")
     # Only accept same-site relative paths so "back" cannot be abused as an open redirect.
     back_url = back if back and back.startswith("/") and not back.startswith("//") else None
-    pets = db.scalars(select(PetRecord).order_by(PetRecord.name)).all()
+    # Registration order: the review form defaults to the first pet added.
+    pets = db.scalars(select(PetRecord).order_by(PetRecord.created_at)).all()
     return templates.TemplateResponse(
         request=request,
         name="event.html",
