@@ -1,5 +1,7 @@
 # IndyWatch
 
+![IndyWatch events dashboard](docs/screenshot.png)
+
 IndyWatch is a self-hosted, local-first camera monitor for recording pet activity at home. It captures a camera stream, uses an NCNN object detector to identify pet visits, saves event clips and snapshots, and provides a password-protected web dashboard for live viewing and review. The detected animal classes are configurable (default: cat and dog), and you can keep a registry of your pets and assign events to them during review.
 
 The application is intended for a single camera and a Linux host running Docker Compose. Media and the SQLite database remain on the host. The dashboard is designed to bind to loopback by default.
