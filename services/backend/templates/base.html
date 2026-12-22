@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}IndyWatch{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=20261210-logo">
+  <link rel="stylesheet" href="/static/app.css?v=20261222-productize">
+  <script defer src="/static/app.js?v=20261222-productize"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><img class="brand-logo" src="/static/logo.svg?v=20261210-logo" alt="">IndyWatch</a>
+    <nav><a href="/">Events</a><a href="/camera">Live camera</a><a href="/zones">Detection zone</a><a href="/pets">Pets</a></nav>
+    <form method="post" action="/logout"><button class="text-button" type="submit">Sign out</button></form>
+    <span id="system-status" class="status-chip">checking camera…</span>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <script>window.INDYWATCH_CSRF = {{ csrf|default('')|tojson }};</script>
+</body>
+</html>

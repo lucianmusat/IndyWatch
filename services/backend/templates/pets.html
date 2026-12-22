@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}IndyWatch · Pets{% endblock %}
+{% block content %}
+<section class="hero"><div><p class="eyebrow">REGISTRY</p><h1>Pets</h1><p class="muted">Name the pets this camera watches. Assign events to a pet while reviewing; the name also appears in alert emails.</p></div></section>
+<section class="panel review-card"><h2>Add a pet</h2><form id="pet-form"><label>Name <input id="pet-name" maxlength="80" required></label><label>Species <input id="pet-species" maxlength="40" placeholder="optional, e.g. cat"></label><button class="button primary" type="submit">Add pet</button><span id="pet-status" class="muted"></span></form></section>
+<section class="panel zone-list"><h2>Saved pets</h2><ul id="pet-list"></ul></section>
+{% endblock %}

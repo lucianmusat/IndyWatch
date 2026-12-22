@@ -1,0 +1,86 @@
+# IndyWatch user configuration.
+#
+# Copy to data/config/settings.yaml and edit. Every key is optional: the
+# values below are the defaults. Unknown keys are rejected, so keep the
+# structure below when editing. Restart the affected containers after
+# changing anything (see README → Configuration).
+
+camera:
+  # Identification and display name used across the dashboard, zones and
+  # alert emails. Existing installs keep "hallway" for compatibility with
+  # previously saved zones.
+  id: hallway
+  name: Hallway
+  # Inside the container; docker-compose maps the stable host device here.
+  device: /dev/video0
+  width: 1920
+  height: 1080
+  fps: 15
+  # MJPG or YUYV, depending on what the camera supports at this mode.
+  pixel_format: MJPG
+
+inference:
+  # NCNN adapter; only "ncnn" is implemented.
+  backend: ncnn
+  # Directory (inside the container) holding model.ncnn.param/.bin and the
+  # optional metadata.json. Put alternative models in their own directory
+  # under models/ and point here, e.g. /models/mine.
+  model_dir: /models/active
+  # Detector input size in pixels (must match the model's expectation;
+  # NanoDet-M COCO artifacts are commonly 320 or 416).
+  input_size: 416
+  # Frames per second sent to the detector while idle / while a visit is active.
+  idle_fps: 1
+  active_fps: 3
+  # NCNN worker threads (1-4).
+  threads: 2
+  # Minimum detection confidence to count as a pet. Gates both the inference
+  # cutoff and the visit tracker's confirmation logic.
+  confidence: 0.40
+  # Per-request timeout for the detector, in seconds.
+  timeout_seconds: 2
+  # Animal classes to detect. Any COCO class name works; common pet-friendly
+  # choices include cat, dog, bird, horse. At least one must exist in the
+  # model's class metadata or inference refuses to start.
+  target_classes:
+    - cat
+    - dog
+
+recording:
+  # Seconds of camera buffer kept before an event starts.
+  pre_roll_seconds: 5
+  # Seconds a pet must be absent before a visit is closed.
+  disappearance_seconds: 5
+  # Hard cap on a single clip's length, in seconds.
+  max_clip_seconds: 120
+  # Completed, unpinned events older than this are deleted.
+  retention_days: 30
+  # Total media quota; cleanup runs when exceeded.
+  max_storage_gb: 45
+  # Cleanup also triggers when free disk space drops below this.
+  min_free_gb: 5
+
+behaviour:
+  # A visit that spends at least this long inside the configured zone is
+  # labeled suspicious by the dwell-time rule. Rule-based only.
+  suspicious_dwell_seconds: 5
+  # Reserved for a future vision-model stage: disabled | http | ollama.
+  provider: disabled
+  # Reserved: number of evidence frames a future provider would receive.
+  evidence_frames: 8
+
+notifications:
+  # Reserved stages; only `suspicious` email alerts are implemented today.
+  suspicious: true
+  all_visits: false
+  daily_summary: false
+  camera_offline: true
+  offline_grace_seconds: 60
+  max_attempts: 5
+
+ui:
+  # IANA timezone name used for dashboard timestamps.
+  timezone: Europe/Amsterdam
+  # Live-preview frame rate cap and maximum simultaneous viewers.
+  preview_fps: 5
+  max_viewers: 2
